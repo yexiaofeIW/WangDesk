@@ -1,0 +1,354 @@
+import 'package:flutter/material.dart';
+
+import '../common.dart';
+import 'managed_api.dart';
+import 'managed_session.dart';
+
+class ManagedGatePage extends StatelessWidget {
+  const ManagedGatePage({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ManagedSession.instance,
+      builder: (context, _) {
+        final session = ManagedSession.instance;
+        if (!session.configured) {
+          return const _ServerSetupForm();
+        }
+        return const _LoginForm();
+      },
+    );
+  }
+}
+
+class _ServerSetupForm extends StatefulWidget {
+  const _ServerSetupForm({Key? key}) : super(key: key);
+
+  @override
+  State<_ServerSetupForm> createState() => _ServerSetupFormState();
+}
+
+class _ServerSetupFormState extends State<_ServerSetupForm> {
+  final _addressController = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _addressController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final address = _addressController.text.trim();
+    if (address.isEmpty) {
+      setState(() => _error = translate('Server address is required'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ManagedSession.instance.configureServer(address);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = _errorText(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _ManagedFormScaffold(
+      children: [
+        Icon(Icons.dns_outlined, size: 54, color: MyTheme.accent),
+        const SizedBox(height: 18),
+        Text(
+          translate('Connect to server'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 10),
+        Text(
+          translate(
+              'Enter your RustDesk server address to configure this client.'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 26),
+        TextField(
+          controller: _addressController,
+          autofocus: true,
+          enabled: !_busy,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          onChanged: (_) {
+            if (_error != null) {
+              setState(() => _error = null);
+            }
+          },
+          decoration: InputDecoration(
+            labelText: translate('Server address'),
+            hintText: 'rd.example.com',
+            prefixIcon: const Icon(Icons.link),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _ManagedErrorMessage(message: _error!),
+        ],
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: _busy ? null : _submit,
+          icon: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.login),
+          label: Text(
+            _busy ? translate('Connecting...') : translate('Connect to server'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          translate(
+              'Use an HTTPS address. Other settings are loaded automatically.'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+class _LoginForm extends StatefulWidget {
+  const _LoginForm({Key? key}) : super(key: key);
+
+  @override
+  State<_LoginForm> createState() => _LoginFormState();
+}
+
+class _LoginFormState extends State<_LoginForm> {
+  final _usernameController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    if (_usernameController.text.trim().isEmpty) {
+      setState(() => _error = translate('Username missed'));
+      return;
+    }
+    if (_passwordController.text.isEmpty) {
+      setState(() => _error = translate('Password missed'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ManagedSession.instance.login(
+        _usernameController.text,
+        _passwordController.text,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = _errorText(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _changeServer() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await ManagedSession.instance.logout(clearServer: true);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final session = ManagedSession.instance;
+    return _ManagedFormScaffold(
+      children: [
+        Icon(Icons.lock_outline, size: 54, color: MyTheme.accent),
+        const SizedBox(height: 18),
+        Text(
+          translate('Login'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          session.serverName,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 22),
+        TextField(
+          controller: _usernameController,
+          autofocus: true,
+          enabled: !_busy,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.username],
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            labelText: translate('Username'),
+            prefixIcon: const Icon(Icons.person_outline),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _passwordController,
+          enabled: !_busy,
+          obscureText: true,
+          textInputAction: TextInputAction.done,
+          autofillHints: const [AutofillHints.password],
+          onSubmitted: (_) => _submit(),
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            labelText: translate('Password'),
+            prefixIcon: const Icon(Icons.password),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _ManagedErrorMessage(message: _error!),
+        ],
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: _busy ? null : _submit,
+          icon: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.login),
+          label: Text(
+            _busy ? translate('Logging in...') : translate('Login'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: _busy ? null : _changeServer,
+          child: Text(translate('Change server')),
+        ),
+      ],
+    );
+  }
+}
+
+class _ManagedFormScaffold extends StatelessWidget {
+  const _ManagedFormScaffold({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: Theme.of(context).dividerColor.withOpacity(0.4),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 34, 32, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ManagedErrorMessage extends StatelessWidget {
+  const _ManagedErrorMessage({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer.withOpacity(0.55),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, color: scheme.error, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SelectableText(
+              message,
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _errorText(Object error) {
+  if (error is ManagedApiException) {
+    final message = translate(error.message);
+    final detail = error.detail?.trim() ?? '';
+    return detail.isEmpty ? message : '$message\n$detail';
+  }
+  return error.toString();
+}

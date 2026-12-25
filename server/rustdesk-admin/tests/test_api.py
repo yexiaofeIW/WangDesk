@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""对管理台 API / RustDesk 客户端兼容 API 的冒烟测试（只用标准库）。
+
+在 admin-server 目录下运行:  python3 tests/test_api.py
+"""
+import importlib.util
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("rdadmin_server", ROOT / "server.py")
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+class Client:
+    def __init__(self, base):
+        self.base = base
+        self.token = None
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def req(self, method, path, body=None, token=None, raw=False):
+        data = None
+        headers = {}
+        if body is not None:
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        tk = self.token if token is None else token
+        if tk:
+            headers["Authorization"] = "Bearer " + tk
+        r = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
+        try:
+            with self.opener.open(r, timeout=5) as resp:
+                text = resp.read().decode("utf-8")
+                if raw:
+                    return resp.status, text
+                return resp.status, (json.loads(text) if text else None)
+        except urllib.error.HTTPError as e:
+            text = e.read().decode("utf-8")
+            try:
+                return e.code, json.loads(text) if text else None
+            except Exception:
+                return e.code, text
+
+
+def main():
+    tmp = tempfile.TemporaryDirectory()
+    dbpath = os.path.join(tmp.name, "admin.sqlite3")
+    db = mod.Database(dbpath)
+    uid = db.create_user("admin", "secret123", "管理员", True)
+    port = free_port()
+    srv = mod.AdminServer(("127.0.0.1", port), mod.Handler, db, str(ROOT / "static"))
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    c = Client(f"http://127.0.0.1:{port}")
+    checks = []
+
+    def check(name, cond):
+        checks.append((name, bool(cond)))
+        print(("PASS " if cond else "FAIL ") + name)
+        if not cond:
+            raise AssertionError(name)
+
+    # 未登录
+    st, body = c.req("GET", "/api/login-options")
+    check("login-options []", st == 200 and body == [])
+    st, body = c.req("POST", "/api/currentUser", {})
+    check("currentUser 401 without token", st == 401)
+
+    # 登录
+    st, body = c.req("POST", "/api/login", {"username": "admin", "password": "wrong", "type": "account"})
+    check("wrong password 401", st == 401)
+    st, body = c.req("POST", "/api/login", {"username": "admin", "password": "secret123", "type": "account"})
+    check("admin login", st == 200 and body["type"] == "access_token" and body["access_token"] and body["user"]["is_admin"])
+    c.token = body["access_token"]
+    st, body = c.req("POST", "/api/currentUser", {"id": "123", "uuid": "u"})
+    check("currentUser", st == 200 and body["name"] == "admin")
+
+    # 心跳 + sysinfo（客户端不带 token）
+    st, body = c.req("POST", "/api/heartbeat", {"id": "123456789", "uuid": "uuid1", "ver": "7000000", "modified_at": 0}, token="")
+    check("heartbeat first", st == 200 and body["modified_at"] == 0)
+    st, text = c.req("POST", "/api/sysinfo", {"id": "123456789", "uuid": "uuid1", "hostname": "PC-TEST", "username": "wang", "os": "Windows / 10", "version": "1.5.5", "cpu": "x64", "memory": "16GB"}, token="", raw=True)
+    check("sysinfo text", st == 200 and text == "SYSINFO_UPDATED")
+
+    # 管理台：设备
+    st, body = c.req("GET", "/api/admin/devices")
+    check("device listed & online", st == 200 and len(body["devices"]) == 1 and body["devices"][0]["online"] and body["devices"][0]["hostname"] == "PC-TEST")
+    st, g = c.req("POST", "/api/admin/groups", {"name": "财务部"})
+    check("group create", st == 200 and g.get("id"))
+    gid = g["id"]
+    st, s = c.req("POST", "/api/admin/strategies", {"name": "默认策略", "config_options": {"enable-audio": "N", "enable-file-transfer": "Y"}, "is_default": True})
+    check("strategy create", st == 200 and s.get("id"))
+    sid = s["id"]
+    st, body = c.req("PATCH", "/api/admin/devices/123456789", {"alias": "财务-小王", "owner": "王五", "department": "财务部", "note": "测试备注", "group_id": gid, "strategy_id": sid})
+    check("device patch", st == 200 and body.get("ok"))
+    st, body = c.req("GET", "/api/admin/devices")
+    dv = body["devices"][0]
+    check("device patch persisted", dv["alias"] == "财务-小王" and dv["group_name"] == "财务部" and dv["owner"] == "王五" and dv["note"] == "测试备注")
+
+    # 心跳应带回策略
+    st, body = c.req("POST", "/api/heartbeat", {"id": "123456789", "uuid": "uuid1", "ver": "7000000", "modified_at": 0}, token="")
+    check("heartbeat returns strategy", st == 200 and body.get("strategy", {}).get("config_options", {}).get("enable-audio") == "N" and body.get("modified_at", 0) > 0)
+
+    # 客户端登录后拉取数据用的兼容接口
+    st, body = c.req("GET", "/api/peers?current=1&pageSize=100&accessible=&status=1")
+    check("client /api/peers", st == 200 and body["total"] == 1 and body["data"][0]["id"] == "123456789" and body["data"][0]["info"]["device_name"] == "PC-TEST")
+    st, body = c.req("GET", "/api/device-group/accessible?current=1&pageSize=100")
+    check("client accessible groups", st == 200 and body["data"][0]["name"] == "财务部")
+    st, body = c.req("GET", "/api/users?current=1&pageSize=100&accessible=&status=1")
+    check("client /api/users", st == 200 and body["total"] >= 1 and body["data"][0]["name"] == "admin")
+
+    # 地址簿
+    st, body = c.req("POST", "/api/ab/settings", {})
+    check("ab settings", st == 200 and body["max_peer_one_ab"] >= 100)
+    st, body = c.req("POST", "/api/ab/personal", {})
+    check("ab personal guid", st == 200 and body["guid"].startswith("p-"))
+    personal = body["guid"]
+    st, body = c.req("POST", "/api/ab/shared/profiles?current=1&pageSize=100", {})
+    check("ab shared profiles", st == 200 and body["total"] >= 1 and body["data"][0]["guid"] == "shared-company")
+    shared = body["data"][0]["guid"]
+    st, body = c.req("POST", f"/api/ab/peers?ab={shared}", {})
+    ids = [x["id"] for x in body["data"]]
+    check("shared ab auto has device", st == 200 and "123456789" in ids)
+    st, body = c.req("POST", f"/api/ab/peer/add/{personal}", {"id": "987654321", "alias": "家里笔记本", "tags": ["家"], "note": "个人备注"})
+    check("ab peer add (empty 200)", st == 200 and body is None)
+    st, body = c.req("PUT", f"/api/ab/peer/update/{personal}", {"id": "987654321", "alias": "家里笔记本2", "note": "新备注"})
+    check("ab peer update", st == 200)
+    st, body = c.req("POST", f"/api/ab/peers?ab={personal}", {})
+    check("ab peer listed & updated", st == 200 and body["total"] == 1 and body["data"][0]["alias"] == "家里笔记本2" and body["data"][0]["note"] == "新备注")
+    st, body = c.req("POST", f"/api/ab/tag/add/{personal}", {"name": "重要", "color": 12345})
+    check("ab tag add", st == 200)
+    st, body = c.req("POST", f"/api/ab/tags/{personal}", {})
+    check("ab tag list", st == 200 and any(t["name"] == "重要" and t["color"] == 12345 for t in body))
+    st, body = c.req("DELETE", f"/api/ab/peer/{personal}", ["987654321"])
+    check("ab peer delete", st == 200)
+    st, body = c.req("POST", f"/api/ab/peers?ab={personal}", {})
+    check("ab peer gone", st == 200 and body["total"] == 0)
+
+    # 添加普通用户，并验证权限
+    st, body = c.req("POST", "/api/admin/users", {"username": "colleague", "password": "pass1234", "display_name": "同事"})
+    check("admin create user", st == 200 and body.get("ok"))
+    c2 = Client(c.base)
+    st, body = c2.req("POST", "/api/login", {"username": "colleague", "password": "pass1234", "type": "account"})
+    check("normal user login", st == 200 and body["access_token"] and body["user"]["name"] == "colleague" and not body["user"]["is_admin"])
+    c2.token = body["access_token"]
+    st, body = c2.req("GET", "/api/admin/devices")
+    check("normal user cannot admin", st == 403)
+
+    # 二期：托管客户端接口 /api/client/*
+    os.environ["RD_CLIENT_PUBLIC_KEY"] = "test-public-key"
+    os.environ["RD_CLIENT_ID_SERVER"] = "rd.example.test"
+    os.environ["RD_CLIENT_RELAY_SERVER"] = "relay.example.test"
+    os.environ["RD_CLIENT_API_SERVER"] = "https://rd.example.test"
+
+    st, body = c.req("GET", "/api/client/bootstrap")
+    check("client bootstrap", st == 200 and body["publicKey"] == "test-public-key" and body["idServer"] == "rd.example.test" and body["relayServer"] == "relay.example.test" and body["apiServer"] == "https://rd.example.test")
+
+    st, _ = c.req("GET", "/api/client/devices", token="")
+    check("client devices requires auth", st == 401)
+
+    ca = Client(c.base)
+    st, body = ca.req("POST", "/api/client/login", {"username": "admin", "password": "secret123"})
+    check("client login", st == 200 and body["accessToken"] and body["user"]["username"] == "admin")
+    ca.token = body["accessToken"]
+    st, body = ca.req("GET", "/api/client/devices")
+    check("client admin sees all devices", st == 200 and len(body["items"]) == 1 and body["items"][0]["rustdeskId"] == "123456789" and body["items"][0]["online"])
+
+    st, body = ca.req("POST", "/api/client/login", {"username": "admin", "password": "wrong"})
+    check("client login wrong password", st == 401 and body.get("message"))
+
+    cn = Client(c.base)
+    st, body = cn.req("POST", "/api/client/login", {"username": "colleague", "password": "pass1234"})
+    check("client normal login", st == 200 and body["user"]["username"] == "colleague")
+    cn.token = body["accessToken"]
+    st, body = cn.req("GET", "/api/client/devices")
+    check("unassigned device hidden from normal user", st == 200 and body["items"] == [])
+
+    st, _ = c.req("POST", "/api/heartbeat", {"id": "222333444", "uuid": "uuid2", "ver": "7000000", "modified_at": 0}, token="")
+    st, body = c.req("PATCH", "/api/admin/devices/123456789", {"owner": "colleague"})
+    check("assign device owner", st == 200 and body.get("ok"))
+
+    st, body = cn.req("GET", "/api/client/devices")
+    check("normal user sees only owned device", st == 200 and [x["rustdeskId"] for x in body["items"]] == ["123456789"])
+    check("client device fields", body["items"][0]["name"] == "财务-小王" and body["items"][0]["platform"] == "Windows" and body["items"][0]["online"])
+
+    st, body = ca.req("GET", "/api/client/devices")
+    check("admin sees new device too", st == 200 and len(body["items"]) == 2)
+
+    st, body = c2.req("GET", "/api/peers?current=1&pageSize=100&accessible=&status=1")
+    check("legacy peers API unchanged", st == 200 and body["total"] == 2)
+
+    st, _ = cn.req("POST", "/api/client/logout", {})
+    check("client logout", st == 200)
+    st, _ = cn.req("GET", "/api/client/devices")
+    check("client token invalid after logout", st == 401)
+
+    # 审计
+    st, body = c.req("GET", "/api/admin/audit?limit=50")
+    actions = [r["action"] for r in body["audit"]]
+    check("audit has login/device_update", "login" in actions and "device_update" in actions)
+
+    # 静态页面
+    st, text = c.req("GET", "/", raw=True)
+    check("index served", st == 200 and "RustDesk" in text)
+    st, text = c.req("GET", "/app.js", raw=True)
+    check("app.js served", st == 200 and "loadDevices" in text)
+
+    # 瑞星 logout 后 token 失效
+    st, _ = c.req("POST", "/api/logout", {})
+    check("logout", st == 200)
+    st, _ = c.req("POST", "/api/currentUser", {})
+    check("token invalid after logout", st == 401)
+
+    srv.shutdown()
+    srv.server_close()
+    db.conn.close()
+    tmp.cleanup()
+    print("\nALL %d CHECKS PASSED" % len(checks))
+
+
+if __name__ == "__main__":
+    main()

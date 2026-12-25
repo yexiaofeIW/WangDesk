@@ -4,6 +4,9 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:flutter_hbb/managed/managed_devices_page.dart';
+import 'package:flutter_hbb/managed/managed_gate.dart';
+import 'package:flutter_hbb/managed/managed_session.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
@@ -39,19 +42,13 @@ class DesktopTabPage extends StatefulWidget {
 
 class _DesktopTabPageState extends State<DesktopTabPage> {
   final tabController = DesktopTabController(tabType: DesktopTabType.main);
+  bool? _showingManagedMain;
 
   _DesktopTabPageState() {
     RemoteCountState.init();
     Get.put<DesktopTabController>(tabController);
-    tabController.add(TabInfo(
-        key: kTabLabelHomePage,
-        label: kTabLabelHomePage,
-        selectedIcon: Icons.home_sharp,
-        unselectedIcon: Icons.home_outlined,
-        closable: false,
-        page: DesktopHomePage(
-          key: const ValueKey(kTabLabelHomePage),
-        )));
+    ManagedSession.instance.addListener(_onManagedSessionChanged);
+    _syncManagedTabs();
     if (bind.isIncomingOnly()) {
       tabController.onSelected = (key) {
         if (key == kTabLabelHomePage) {
@@ -63,6 +60,47 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
         }
       };
     }
+  }
+
+  void _onManagedSessionChanged() {
+    if (!mounted) return;
+    _syncManagedTabs(fromListener: true);
+  }
+
+  void _syncManagedTabs({bool fromListener = false}) {
+    final showingMain = ManagedSession.instance.loggedIn;
+    if (_showingManagedMain == showingMain) return;
+    _showingManagedMain = showingMain;
+    tabController.clear();
+    if (showingMain) {
+      tabController.add(TabInfo(
+          key: kTabLabelHomePage,
+          label: kTabLabelHomePage,
+          selectedIcon: Icons.home_sharp,
+          unselectedIcon: Icons.home_outlined,
+          closable: false,
+          page: DesktopHomePage(
+            key: const ValueKey(kTabLabelHomePage),
+          )));
+      tabController.add(TabInfo(
+          key: kTabLabelManagedDevices,
+          label: translate('My devices'),
+          selectedIcon: Icons.devices,
+          unselectedIcon: Icons.devices_outlined,
+          closable: false,
+          page: const ManagedDevicesPage(
+            key: ValueKey(kTabLabelManagedDevices),
+          )));
+    } else {
+      tabController.add(TabInfo(
+          key: kTabLabelManagedGate,
+          label: translate('Server'),
+          closable: false,
+          page: const ManagedGatePage(
+            key: ValueKey(kTabLabelManagedGate),
+          )));
+    }
+    if (fromListener) setState(() {});
   }
 
   @override
@@ -84,6 +122,7 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
   @override
   void dispose() {
     // HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
+    ManagedSession.instance.removeListener(_onManagedSessionChanged);
     Get.delete<DesktopTabController>();
 
     super.dispose();
@@ -95,9 +134,12 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
         child: Scaffold(
             backgroundColor: Theme.of(context).colorScheme.background,
             body: DesktopTab(
+              key: ValueKey(_showingManagedMain),
               controller: tabController,
               tail: Offstage(
-                offstage: bind.isIncomingOnly() || bind.isDisableSettings(),
+                offstage: _showingManagedMain != true ||
+                    bind.isIncomingOnly() ||
+                    bind.isDisableSettings(),
                 child: ActionIcon(
                   message: 'Settings',
                   icon: IconFont.menu,

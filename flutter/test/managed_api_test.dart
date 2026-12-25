@@ -1,0 +1,90 @@
+import 'package:flutter_hbb/managed/managed_api.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('normalizeServerAddress', () {
+    test('defaults to HTTPS and keeps an explicit port', () {
+      expect(
+        normalizeServerAddress('rd.example.com:8443/'),
+        'https://rd.example.com:8443',
+      );
+    });
+
+    test('accepts an explicit HTTPS address', () {
+      expect(
+        normalizeServerAddress('https://rd.example.com'),
+        'https://rd.example.com',
+      );
+    });
+
+    test('rejects plain HTTP', () {
+      expect(
+        () => normalizeServerAddress('http://rd.example.com'),
+        throwsA(
+          isA<ManagedApiException>().having(
+            (error) => error.message,
+            'message',
+            'Server must use HTTPS',
+          ),
+        ),
+      );
+    });
+
+    test('rejects addresses with a path', () {
+      expect(
+        () => normalizeServerAddress('rd.example.com/rustdesk'),
+        throwsA(isA<ManagedApiException>()),
+      );
+    });
+  });
+
+  test('parses camelCase and snake_case device fields', () {
+    final devices = ManagedApiClient.parseDeviceList({
+      'items': [
+        {
+          'rustdeskId': '123 456 789',
+          'name': 'Office PC',
+          'platform': 'Windows',
+          'online': true,
+        },
+        {
+          'rustdesk_id': '987654321',
+          'display_name': 'Lab Mac',
+          'is_online': 0,
+          'last_seen': '2026-12-25T14:00:00+08:00',
+        },
+      ],
+    });
+
+    expect(devices, hasLength(2));
+    expect(devices[0].rustdeskId, '123 456 789');
+    expect(devices[0].online, isTrue);
+    expect(devices[1].name, 'Lab Mac');
+    expect(devices[1].online, isFalse);
+    expect(devices[1].lastSeen, '2026-12-25T14:00:00+08:00');
+  });
+
+  test('leaves online unknown when the server omits it', () {
+    final devices = ManagedApiClient.parseDeviceList([
+      {'id': '123456789', 'name': 'PC'},
+    ]);
+
+    expect(devices.single.rustdeskId, '123456789');
+    expect(devices.single.online, isNull);
+  });
+
+  test('rejects devices without a RustDesk ID', () {
+    expect(
+      () => ManagedApiClient.parseDeviceList([
+        {'name': 'Broken device'},
+      ]),
+      throwsA(
+        isA<ManagedApiException>().having(
+          (error) => error.message,
+          'message',
+          'Server response is invalid',
+        ),
+      ),
+    );
+  });
+}

@@ -324,7 +324,35 @@ impl RendezvousMediator {
         log::info!("server restart");
     }
 
+    #[cfg(all(
+        feature = "flutter",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
+    async fn wait_for_custom_server() {
+        let mut logged = false;
+        loop {
+            if !Config::get_option("custom-rendezvous-server")
+                .trim()
+                .is_empty()
+            {
+                break;
+            }
+            if !logged {
+                log::info!("Waiting for custom rendezvous server configuration");
+                logged = true;
+            }
+            sleep(0.25).await;
+        }
+    }
+
+    #[cfg(not(all(
+        feature = "flutter",
+        not(any(target_os = "android", target_os = "ios"))
+    )))]
+    async fn wait_for_custom_server() {}
+
     pub async fn start_all() {
+        Self::wait_for_custom_server().await;
         crate::test_nat_type();
         if config::is_outgoing_only() {
             loop {
@@ -357,6 +385,7 @@ impl RendezvousMediator {
         scrap::codec::test_av1();
         *LAST_NOT_DEPLOYED_REGISTER.lock().await = None;
         loop {
+            Self::wait_for_custom_server().await;
             let timeout = Arc::new(RwLock::new(CONNECT_TIMEOUT));
             let conn_start_time = Instant::now();
             *SOLVING_PK_MISMATCH.lock().await = "".to_owned();
