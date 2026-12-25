@@ -7,6 +7,18 @@ on:
         description: Upload the built client packages
         type: boolean
         default: true
+      build-target:
+        description: Which client to build
+        type: choice
+        options:
+          - both
+          - windows
+          - macos
+        default: both
+      macos-runner:
+        description: GitHub-hosted arm64 macOS runner label
+        type: string
+        default: macos-26
 
 permissions:
   contents: read
@@ -31,6 +43,7 @@ jobs:
       use-cache: ${{ !inputs.upload-artifact }}
 
   build-RustDeskTempTopMostWindow:
+    if: ${{ inputs.build-target != 'macos' }}
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
     with:
       upload-artifact: true
@@ -41,6 +54,7 @@ jobs:
 
   build-windows-x64:
     name: ${{ matrix.job.target }}
+    if: ${{ inputs.build-target != 'macos' }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
     env:
@@ -328,6 +342,7 @@ jobs:
 
   build-macos-arm64:
     name: ${{ matrix.job.target }}
+    if: ${{ inputs.build-target != 'windows' }}
     runs-on: ${{ matrix.job.os }}
     needs: [generate-bridge]
     strategy:
@@ -336,7 +351,7 @@ jobs:
         job:
           - {
               target: aarch64-apple-darwin,
-              os: macos-26,
+              os: "${{ inputs.macos-runner }}",
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
               arch: aarch64,
@@ -534,4 +549,3 @@ jobs:
         with:
           name: rustdesk-unsigned-macos-${{ matrix.job.arch }}
           path: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg # can not upload the directory directly or tar.gz, which destroy the link structure, causing the codesign failed
-
