@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../common.dart';
+import '../common.dart' hide Dialog;
 import 'managed_api.dart';
 import 'managed_session.dart';
 
