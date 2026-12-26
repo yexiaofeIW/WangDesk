@@ -4,7 +4,6 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
-import 'package:flutter_hbb/managed/managed_devices_page.dart';
 import 'package:flutter_hbb/managed/managed_gate.dart';
 import 'package:flutter_hbb/managed/managed_session.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -23,6 +22,11 @@ class DesktopTabPage extends StatefulWidget {
 
   static void onAddSetting(
       {SettingsTabKey initialPage = SettingsTabKey.general}) {
+    final session = ManagedSession.instance;
+    if (!session.configured || !session.loggedIn) {
+      if (session.configured) showToast(translate('Please log in'));
+      return;
+    }
     try {
       DesktopTabController tabController = Get.find<DesktopTabController>();
       tabController.add(TabInfo(
@@ -42,7 +46,9 @@ class DesktopTabPage extends StatefulWidget {
 
 class _DesktopTabPageState extends State<DesktopTabPage> {
   final tabController = DesktopTabController(tabType: DesktopTabType.main);
-  bool? _showingManagedMain;
+  bool? _lastConfigured;
+  bool? _lastLoggedIn;
+  var _managedTabEpoch = 0;
 
   _DesktopTabPageState() {
     RemoteCountState.init();
@@ -68,11 +74,16 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
   }
 
   void _syncManagedTabs({bool fromListener = false}) {
-    final showingMain = ManagedSession.instance.loggedIn;
-    if (_showingManagedMain == showingMain) return;
-    _showingManagedMain = showingMain;
+    final session = ManagedSession.instance;
+    if (_lastConfigured == session.configured &&
+        _lastLoggedIn == session.loggedIn) {
+      return;
+    }
+    _lastConfigured = session.configured;
+    _lastLoggedIn = session.loggedIn;
+    _managedTabEpoch++;
     tabController.clear();
-    if (showingMain) {
+    if (session.configured) {
       tabController.add(TabInfo(
           key: kTabLabelHomePage,
           label: kTabLabelHomePage,
@@ -81,15 +92,6 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
           closable: false,
           page: DesktopHomePage(
             key: const ValueKey(kTabLabelHomePage),
-          )));
-      tabController.add(TabInfo(
-          key: kTabLabelManagedDevices,
-          label: translate('My devices'),
-          selectedIcon: Icons.devices,
-          unselectedIcon: Icons.devices_outlined,
-          closable: false,
-          page: const ManagedDevicesPage(
-            key: ValueKey(kTabLabelManagedDevices),
           )));
     } else {
       tabController.add(TabInfo(
@@ -130,14 +132,16 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
 
   @override
   Widget build(BuildContext context) {
+    final session = ManagedSession.instance;
     final tabWidget = Container(
         child: Scaffold(
             backgroundColor: Theme.of(context).colorScheme.background,
             body: DesktopTab(
-              key: ValueKey(_showingManagedMain),
+              key: ValueKey(_managedTabEpoch),
               controller: tabController,
               tail: Offstage(
-                offstage: _showingManagedMain != true ||
+                offstage: !session.configured ||
+                    !session.loggedIn ||
                     bind.isIncomingOnly() ||
                     bind.isDisableSettings(),
                 child: ActionIcon(

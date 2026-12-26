@@ -18,6 +18,8 @@ import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
+import '../../managed/managed_gate.dart';
+import '../../managed/managed_session.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 
@@ -304,6 +306,8 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final managedLoggedOut =
+        ManagedSession.instance.configured && !ManagedSession.instance.loggedIn;
     return Column(
       children: [
         Expanded(
@@ -311,7 +315,10 @@ class _ConnectionPageState extends State<ConnectionPage>
           children: [
             Row(
               children: [
-                Flexible(child: _buildRemoteIDTextField(context)),
+                if (managedLoggedOut)
+                  _buildManagedLoggedOutControl(context)
+                else
+                  Flexible(child: _buildRemoteIDTextField(context)),
               ],
             ).marginOnly(top: 22),
             SizedBox(height: 12),
@@ -322,6 +329,43 @@ class _ConnectionPageState extends State<ConnectionPage>
         if (!isOutgoingOnly) const Divider(height: 1),
         if (!isOutgoingOnly) OnlineStatusWidget()
       ],
+    );
+  }
+
+  Widget _buildManagedLoggedOutControl(BuildContext context) {
+    return Container(
+      width: 360,
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.all(Radius.circular(13)),
+        border: Border.all(color: Theme.of(context).colorScheme.background),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            translate('Control Remote Desktop'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              FilledButton.icon(
+                onPressed: () => showManagedAuthDialog(context),
+                icon: const Icon(Icons.login),
+                label: Text(translate('Login')),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    showManagedAuthDialog(context, startRegister: true),
+                icon: const Icon(Icons.person_add_alt_1),
+                label: Text(translate('Register')),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -366,7 +410,8 @@ class _ConnectionPageState extends State<ConnectionPage>
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
+        if (!isViewCameraMenuHidden())
+          action('View camera', isViewCamera: true),
         if (!isTerminalMenuHidden())
           action('${translate('Terminal')} (beta)', isTerminal: true),
         if (isDesktop && !isTcpTunnelingMenuHidden())
@@ -610,14 +655,15 @@ class _ConnectionPageState extends State<ConnectionPage>
                                     // `connect` routes this through the
                                     // desktop path only; the peer card gates
                                     // it the same way.
-                                    if (isDesktop && !isTcpTunnelingMenuHidden())
+                                    if (isDesktop &&
+                                        !isTcpTunnelingMenuHidden())
                                       (
                                         'TCP tunneling',
                                         () => onConnect(isTcpTunneling: true)
                                       ),
                                   ]
-                                      .map<MenuEntryBase<String>>(
-                                          (e) => MenuEntryButton<String>(
+                                      .map<MenuEntryBase<String>>((e) =>
+                                          MenuEntryButton<String>(
                                             childBuilder: (TextStyle? style) =>
                                                 Text(
                                               translate(e.$1),

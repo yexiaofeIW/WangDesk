@@ -884,5 +884,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Copy", "复制"),
         ("Only administrators can change the device ID", "只有管理员可以修改设备 ID"),
         ("Please log in on the login page", "请在新客户端登录页登录"),
+        ("Please log in", "请登录"),
     ].iter().cloned().collect();
 }

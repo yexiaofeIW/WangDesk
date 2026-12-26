@@ -73,12 +73,14 @@ class DesktopSettingPage extends StatefulWidget {
         !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
       SettingsTabKey.safety,
-    if (!bind.isDisableSettings() &&
+    if (!ManagedSession.instance.configured &&
+        !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
       SettingsTabKey.network,
     if (!bind.isIncomingOnly()) SettingsTabKey.display,
     if (!bind.isDisableAccount()) SettingsTabKey.account,
-    if (isWindows &&
+    if (!ManagedSession.instance.configured &&
+        isWindows &&
         !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y')
       SettingsTabKey.printer,
@@ -414,7 +416,8 @@ class _GeneralState extends State<_General> {
   @override
   Widget build(BuildContext context) {
     final scrollController = ScrollController();
-    final showMcpServer = !isWeb && !bind.isIncomingOnly();
+    final showMcpServer =
+        !isWeb && !bind.isIncomingOnly() && !ManagedSession.instance.configured;
     return ListView(
       controller: scrollController,
       // The MCP card, once on, makes lazy scroll-extent estimates jump at the
@@ -614,14 +617,16 @@ class _GeneralState extends State<_General> {
             ),
           ),
       ],
-      if (!isWeb && !bind.isCustomClient())
+      if (!isWeb &&
+          !bind.isCustomClient() &&
+          !ManagedSession.instance.configured)
         _OptionCheckBox(
           context,
           'Check for software update on startup',
           kOptionEnableCheckUpdate,
           isServer: false,
         ),
-      if (showAutoUpdate)
+      if (showAutoUpdate && !ManagedSession.instance.configured)
         _OptionCheckBox(
           context,
           'Auto update',
@@ -677,7 +682,7 @@ class _GeneralState extends State<_General> {
       ));
     }
 
-    if (!bind.isDisableAccount()) {
+    if (!bind.isDisableAccount() && !ManagedSession.instance.configured) {
       children.add(_OptionCheckBox(
         context,
         'note-at-conn-end-tip',
@@ -1080,7 +1085,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               child: Column(children: [
                 permissions(context),
                 password(context),
-                _Card(title: '2FA', children: [tfa()]),
+                if (!ManagedSession.instance.configured)
+                  _Card(title: '2FA', children: [tfa()]),
                 if (!isChangeIdDisabled() &&
                     (!ManagedSession.instance.configured ||
                         ManagedSession.instance.user?.isAdmin == true))
@@ -2479,6 +2485,28 @@ class _ManagedAccountView extends StatelessWidget {
     await ManagedSession.instance.logout();
   }
 
+  Future<void> _changeServer(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(translate('Change server')),
+        content: Text(translate('logout_tip')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(translate('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(translate('Change server')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ManagedSession.instance.logout(clearServer: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -2551,6 +2579,7 @@ class _ManagedAccountView extends StatelessWidget {
                 ),
               ),
               _Button('Logout', () => _logout(context)),
+              _Button('Change server', () => _changeServer(context)),
             ])
           ],
         ).marginOnly(bottom: _kListViewBottomMargin);
@@ -2810,22 +2839,24 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('ID')}: $myId')
                       .marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com/privacy.html');
-                  },
-                  child: Text(
-                    translate('Privacy Statement'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com');
-                  },
-                  child: Text(
-                    translate('Website'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
+              if (!ManagedSession.instance.configured)
+                InkWell(
+                    onTap: () {
+                      launchUrlString('https://rustdesk.com/privacy.html');
+                    },
+                    child: Text(
+                      translate('Privacy Statement'),
+                      style: linkStyle,
+                    ).marginSymmetric(vertical: 4.0)),
+              if (!ManagedSession.instance.configured)
+                InkWell(
+                    onTap: () {
+                      launchUrlString('https://rustdesk.com');
+                    },
+                    child: Text(
+                      translate('Website'),
+                      style: linkStyle,
+                    ).marginSymmetric(vertical: 4.0)),
               Container(
                 decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
                 padding:

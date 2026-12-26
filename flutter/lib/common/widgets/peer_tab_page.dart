@@ -24,6 +24,8 @@ import 'package:pull_down_button/pull_down_button.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
+import '../../managed/managed_devices_page.dart';
+import '../../managed/managed_session.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
@@ -67,6 +69,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       ),
       ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
     ),
+    _TabEntry(const ManagedDevicesTab()),
   ];
   RelativeRect? mobileTabContextMenuPos;
 
@@ -74,6 +77,16 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   _PeerTabPageState() {
     _loadLocalOptions();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (ManagedSession.instance.configured) {
+      gFFI.peerTabModel.setCurrentTab(ManagedSession.instance.loggedIn
+          ? kManagedDevicesTabIndex
+          : PeerTabIndex.recent.index);
+    }
   }
 
   void _loadLocalOptions() {
@@ -137,10 +150,11 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   Widget _createSwitchBar(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    final isManaged = ManagedSession.instance.configured;
     var counter = -1;
     return ReorderableListView(
         buildDefaultDragHandles: false,
-        onReorder: model.reorder,
+        onReorder: isManaged ? (_, __) {} : model.reorder,
         scrollDirection: Axis.horizontal,
         physics: NeverScrollableScrollPhysics(),
         children: model.visibleEnabledOrderedIndexs.map((t) {
@@ -170,8 +184,23 @@ class _PeerTabPageState extends State<PeerTabPage>
                         decoration: (hover.value
                             ? (selected ? decoBorder : deco)
                             : (selected ? decoBorder : null)),
-                        child: Icon(model.tabIcon(t), color: color)
-                            .paddingSymmetric(horizontal: 4),
+                        child: isManaged
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(model.tabIcon(t),
+                                      color: color, size: 18),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    model.tabTooltip(t),
+                                    style:
+                                        TextStyle(color: color, fontSize: 13),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                              )
+                            : Icon(model.tabIcon(t), color: color)
+                                .paddingSymmetric(horizontal: 4),
                       ).paddingSymmetric(horizontal: 4),
                       onTap: isOptionFixed(kOptionPeerTabIndex)
                           ? null
@@ -189,7 +218,10 @@ class _PeerTabPageState extends State<PeerTabPage>
   Widget _createPeersView() {
     final model = Provider.of<PeerTabModel>(context);
     Widget child;
-    if (model.visibleEnabledOrderedIndexs.isEmpty) {
+    if (ManagedSession.instance.configured &&
+        !ManagedSession.instance.loggedIn) {
+      child = _ManagedLoginPrompt();
+    } else if (model.visibleEnabledOrderedIndexs.isEmpty) {
       child = visibleContextMenuListener(Row(
         children: [Expanded(child: InkWell())],
       ));
@@ -261,6 +293,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   void mobileShowTabVisibilityMenu() {
+    if (ManagedSession.instance.configured) return;
     final model = gFFI.peerTabModel;
     final items = List<PopupMenuItem>.empty(growable: true);
     for (int i = 0; i < PeerTabModel.maxTabCount; i++) {
@@ -295,6 +328,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   Widget visibleContextMenuListener(Widget child) {
+    if (ManagedSession.instance.configured) return child;
     if (!(isDesktop || isWebDesktop)) {
       return GestureDetector(
         onLongPressDown: (e) {
@@ -574,6 +608,11 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   List<Widget> _landscapeRightActions(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    if (ManagedSession.instance.configured &&
+        (!ManagedSession.instance.loggedIn ||
+            model.currentTab == kManagedDevicesTabIndex)) {
+      return const [];
+    }
     return [
       const PeerSearchBar().marginOnly(right: 13),
       _createRefresh(
@@ -602,6 +641,11 @@ class _PeerTabPageState extends State<PeerTabPage>
 
   List<Widget> _portraitRightActions(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
+    if (ManagedSession.instance.configured &&
+        (!ManagedSession.instance.loggedIn ||
+            model.currentTab == kManagedDevicesTabIndex)) {
+      return const [];
+    }
     final screenWidth = MediaQuery.of(context).size.width;
     final leftIconSize = Theme.of(context).iconTheme.size ?? 24;
     final leftActionsSize =
@@ -681,6 +725,31 @@ class _PeerTabPageState extends State<PeerTabPage>
       actions.addAll(dynamicActions);
     }
     return actions;
+  }
+}
+
+class _ManagedLoginPrompt extends StatelessWidget {
+  const _ManagedLoginPrompt();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.lock_outline,
+            size: 46,
+            color: Theme.of(context).disabledColor,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            translate('Please log in'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ],
+      ),
+    );
   }
 }
 

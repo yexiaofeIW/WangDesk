@@ -56,6 +56,13 @@
 - `POST /api/client/register` 请求字段：`inviteCode`、`username`、`password`、`displayName`（可选）。
 - 管理员邀请码接口：`GET /api/admin/invites`、`POST /api/admin/invites`、`PATCH /api/admin/invites/<id>`（`{"revoked": true}`）。
 
+## 客户端主页与设置
+
+- 配置服务器地址后先进入“主页”，未登录也能查看或修改本机被控信息；此时远控区域只显示登录、注册按钮。
+- 主页下方只保留“最近会话”和“我的设备”两个标签：前者记录任意 ID 的连接，后者只显示 `owner` 为当前账号的设备。
+- 登录后默认选中“我的设备”；退出登录后设备归属保留，主页回到未登录状态。
+- 自研客户端不使用官方账号、官方更新和官方设置页面；自动更新、连接结束备注、2FA/可信设备、MCP、网络、打印机及官网链接等入口已隐藏。
+
 ## HTTPS
 
 服务端支持直接加载 PEM 证书：

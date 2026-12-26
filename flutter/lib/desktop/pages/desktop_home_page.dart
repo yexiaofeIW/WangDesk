@@ -14,6 +14,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/mcp/mcp_manager.dart';
+import 'package:flutter_hbb/managed/managed_local_device.dart';
 import 'package:flutter_hbb/managed/managed_session.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -222,7 +223,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   ?.color
                                   ?.withOpacity(0.5)),
                         ).marginOnly(top: 5),
-                        buildPopupMenu(context)
+                        if (ManagedSession.instance.loggedIn)
+                          buildPopupMenu(context),
                       ],
                     ),
                   ),
@@ -359,7 +361,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           ),
                           onHover: (value) => refreshHover.value = value,
                         ).marginOnly(right: 8, top: 4),
-                      if (!bind.isDisableSettings())
+                      if (!bind.isDisableSettings() ||
+                          ManagedSession.instance.configured)
                         InkWell(
                           child: Tooltip(
                             message: translate('Change Password'),
@@ -373,8 +376,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               ).marginOnly(right: 8, top: 4),
                             ),
                           ),
-                          onTap: () => DesktopSettingPage.switch2page(
-                              SettingsTabKey.safety),
+                          onTap: () {
+                            if (ManagedSession.instance.configured &&
+                                !ManagedSession.instance.loggedIn) {
+                              showManagedLocalDeviceInfo(context);
+                            } else {
+                              DesktopSettingPage.switch2page(
+                                  SettingsTabKey.safety);
+                            }
+                          },
                           onHover: (value) => editHover.value = value,
                         ),
                     ],
@@ -390,6 +400,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   buildTip(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final title = Text(
+      translate("Your Desktop"),
+      style: Theme.of(context).textTheme.titleLarge,
+    );
     return Padding(
       padding:
           const EdgeInsets.only(left: 20.0, right: 16, top: 16.0, bottom: 5),
@@ -402,10 +416,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
               if (!isOutgoingOnly)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    translate("Your Desktop"),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
+                  child: ManagedSession.instance.configured &&
+                          !ManagedSession.instance.loggedIn
+                      ? InkWell(
+                          onTap: () => showManagedLocalDeviceInfo(context),
+                          child: title,
+                        )
+                      : title,
                 ),
             ],
           ),

@@ -884,5 +884,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Copy", ""),
         ("Only administrators can change the device ID", ""),
         ("Please log in on the login page", ""),
+        ("Please log in", ""),
     ].iter().cloned().collect();
 }

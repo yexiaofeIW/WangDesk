@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../common.dart';
 import 'managed_api.dart';
-import 'managed_local_device.dart';
 import 'managed_session.dart';
 
 class ManagedGatePage extends StatelessWidget {
@@ -10,15 +9,68 @@ class ManagedGatePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: ManagedSession.instance,
-      builder: (context, _) {
-        final session = ManagedSession.instance;
-        if (!session.configured) {
-          return const _ServerSetupForm();
-        }
-        return const _LoginForm();
-      },
+    return const _ServerSetupForm();
+  }
+}
+
+Future<void> showManagedAuthDialog(
+  BuildContext context, {
+  bool startRegister = false,
+}) async {
+  if (!ManagedSession.instance.configured) return;
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => _ManagedAuthDialog(startRegister: startRegister),
+  );
+}
+
+class _ManagedAuthDialog extends StatefulWidget {
+  const _ManagedAuthDialog({this.startRegister = false});
+
+  final bool startRegister;
+
+  @override
+  State<_ManagedAuthDialog> createState() => _ManagedAuthDialogState();
+}
+
+class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
+  @override
+  void initState() {
+    super.initState();
+    ManagedSession.instance.addListener(_onSessionChanged);
+  }
+
+  @override
+  void dispose() {
+    ManagedSession.instance.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  void _onSessionChanged() {
+    if (!mounted) return;
+    final session = ManagedSession.instance;
+    if (session.loggedIn || !session.configured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).maybePop();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: SizedBox(
+        width: 520,
+        height: 600,
+        child: _LoginForm(
+          startRegister: widget.startRegister,
+          onClose: () => Navigator.of(context).pop(),
+        ),
+      ),
     );
   }
 }
@@ -135,7 +187,14 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
 }
 
 class _LoginForm extends StatefulWidget {
-  const _LoginForm({Key? key}) : super(key: key);
+  const _LoginForm({
+    Key? key,
+    this.startRegister = false,
+    this.onClose,
+  }) : super(key: key);
+
+  final bool startRegister;
+  final VoidCallback? onClose;
 
   @override
   State<_LoginForm> createState() => _LoginFormState();
@@ -147,6 +206,12 @@ class _LoginFormState extends State<_LoginForm> {
   bool _busy = false;
   bool _registerMode = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _registerMode = widget.startRegister;
+  }
 
   @override
   void dispose() {
@@ -203,6 +268,7 @@ class _LoginFormState extends State<_LoginForm> {
     if (_registerMode) {
       return _InvitationRegisterForm(
         onBack: () => setState(() => _registerMode = false),
+        onClose: widget.onClose,
       );
     }
     final session = ManagedSession.instance;
@@ -282,25 +348,29 @@ class _LoginFormState extends State<_LoginForm> {
                   }),
           child: Text(translate('Register account')),
         ),
-        TextButton.icon(
-          onPressed: _busy ? null : () => showManagedLocalDeviceInfo(context),
-          icon: const Icon(Icons.computer_outlined, size: 18),
-          label: Text(translate('Local device info')),
-        ),
         TextButton(
           onPressed: _busy ? null : _changeServer,
           child: Text(translate('Change server')),
         ),
+        if (widget.onClose != null)
+          TextButton(
+            onPressed: _busy ? null : widget.onClose,
+            child: Text(translate('Close')),
+          ),
       ],
     );
   }
 }
 
 class _InvitationRegisterForm extends StatefulWidget {
-  const _InvitationRegisterForm({required this.onBack, Key? key})
-      : super(key: key);
+  const _InvitationRegisterForm({
+    required this.onBack,
+    this.onClose,
+    Key? key,
+  }) : super(key: key);
 
   final VoidCallback onBack;
+  final VoidCallback? onClose;
 
   @override
   State<_InvitationRegisterForm> createState() =>
@@ -493,6 +563,11 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           onPressed: _busy ? null : widget.onBack,
           child: Text(translate('Back to login')),
         ),
+        if (widget.onClose != null)
+          TextButton(
+            onPressed: _busy ? null : widget.onClose,
+            child: Text(translate('Close')),
+          ),
       ],
     );
   }
@@ -562,6 +637,11 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           onPressed: _busy ? null : widget.onBack,
           child: Text(translate('Back to login')),
         ),
+        if (widget.onClose != null)
+          TextButton(
+            onPressed: _busy ? null : widget.onClose,
+            child: Text(translate('Close')),
+          ),
       ],
     );
   }

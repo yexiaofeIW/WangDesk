@@ -5,28 +5,23 @@ import '../common/formatter/id_formatter.dart';
 import 'managed_api.dart';
 import 'managed_session.dart';
 
-class ManagedDevicesPage extends StatefulWidget {
-  const ManagedDevicesPage({Key? key}) : super(key: key);
+class ManagedDevicesTab extends StatefulWidget {
+  const ManagedDevicesTab({Key? key}) : super(key: key);
 
   @override
-  State<ManagedDevicesPage> createState() => _ManagedDevicesPageState();
+  State<ManagedDevicesTab> createState() => _ManagedDevicesTabState();
 }
 
-class _ManagedDevicesPageState extends State<ManagedDevicesPage>
-    with AutomaticKeepAliveClientMixin {
+class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
   final _searchController = TextEditingController();
   String _query = '';
-  bool _signingOut = false;
-
-  @override
-  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ManagedSession.instance.refreshDevices();
+      if (mounted) ManagedSession.instance.refreshDevices();
     });
   }
 
@@ -55,143 +50,53 @@ class _ManagedDevicesPageState extends State<ManagedDevicesPage>
     }).toList();
   }
 
-  Future<void> _signOut({bool clearServer = false}) async {
-    if (_signingOut) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(translate('Logout')),
-        content: Text(translate('logout_tip')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(translate('Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(translate('Logout')),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    setState(() => _signingOut = true);
-    try {
-      await ManagedSession.instance.logout(clearServer: clearServer);
-    } finally {
-      if (mounted) {
-        setState(() => _signingOut = false);
-      }
-    }
-  }
-
-  Future<void> _connectById() async {
-    final id = await showDialog<String>(
-      context: context,
-      builder: (context) => const _ConnectByIdDialog(),
-    );
-    if (!mounted || id == null || id.trim().isEmpty) return;
-    connect(context, id.trim());
-  }
-
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     return AnimatedBuilder(
       animation: ManagedSession.instance,
       builder: (context, _) {
         final session = ManagedSession.instance;
-        return Container(
-          color: Theme.of(context).colorScheme.surface,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 16, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                translate('My devices'),
-                                style:
-                                    Theme.of(context).textTheme.headlineSmall,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                [
-                                  if (session.user != null) session.user!.label,
-                                  session.serverName,
-                                ].where((e) => e.isNotEmpty).join(' · '),
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: translate('Refresh'),
-                          onPressed: session.loadingDevices
-                              ? null
-                              : session.refreshDevices,
-                          icon: session.loadingDevices
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.refresh),
-                        ),
-                        PopupMenuButton<String>(
-                          enabled: !_signingOut,
-                          onSelected: (value) {
-                            if (value == 'change') {
-                              _signOut(clearServer: true);
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            PopupMenuItem(
-                              value: 'change',
-                              child: Text(translate('Change server')),
-                            ),
-                          ],
-                        ),
-                      ],
+        if (!session.loggedIn) {
+          return _MessagePanel(
+            icon: Icons.lock_outline,
+            message: translate('Please log in'),
+          );
+        }
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 2, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: translate('Search'),
+                        prefixIcon: const Icon(Icons.search),
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              hintText: translate('Search'),
-                              prefixIcon: const Icon(Icons.search),
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        OutlinedButton.icon(
-                          onPressed: _signingOut ? null : _connectById,
-                          icon: const Icon(Icons.dialpad),
-                          label: Text(translate('Connect by ID')),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: translate('Refresh'),
+                    onPressed:
+                        session.loadingDevices ? null : session.refreshDevices,
+                    icon: session.loadingDevices
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                  ),
+                ],
               ),
-              const Divider(height: 1),
-              Expanded(child: _buildDevices(context, session)),
-            ],
-          ),
+            ),
+            Expanded(child: _buildDevices(context, session)),
+          ],
         );
       },
     );
@@ -204,26 +109,28 @@ class _ManagedDevicesPageState extends State<ManagedDevicesPage>
         children: [
           Container(
             width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context)
-                  .colorScheme
-                  .errorContainer
-                  .withOpacity(0.55),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.warning_amber_outlined,
-                  size: 20,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: Text(bindingError)),
-              ],
+            padding: const EdgeInsets.fromLTRB(0, 8, 12, 8),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context)
+                    .colorScheme
+                    .errorContainer
+                    .withOpacity(0.55),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_outlined,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(bindingError)),
+                ],
+              ),
             ),
           ),
           Expanded(child: _buildDeviceList(context, session)),
@@ -265,7 +172,7 @@ class _ManagedDevicesPageState extends State<ManagedDevicesPage>
         if (session.devicesError != null)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             color:
                 Theme.of(context).colorScheme.errorContainer.withOpacity(0.45),
             child: Text(
@@ -277,7 +184,7 @@ class _ManagedDevicesPageState extends State<ManagedDevicesPage>
           ),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
+            padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
             itemCount: devices.length,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (context, index) => _DeviceCard(
@@ -404,57 +311,6 @@ class _MessagePanel extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _ConnectByIdDialog extends StatefulWidget {
-  const _ConnectByIdDialog({Key? key}) : super(key: key);
-
-  @override
-  State<_ConnectByIdDialog> createState() => _ConnectByIdDialogState();
-}
-
-class _ConnectByIdDialogState extends State<_ConnectByIdDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final id = _controller.text.trim();
-    if (id.isNotEmpty) {
-      Navigator.of(context).pop(id);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(translate('Connect by ID')),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _submit(),
-        decoration: InputDecoration(
-          labelText: translate('Remote ID'),
-          border: const OutlineInputBorder(),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(translate('Cancel')),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(translate('Connect')),
-        ),
-      ],
     );
   }
 }

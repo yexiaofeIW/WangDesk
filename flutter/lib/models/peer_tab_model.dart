@@ -8,6 +8,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
 import '../common.dart';
+import '../managed/managed_session.dart';
 import 'model.dart';
 
 enum PeerTabIndex {
@@ -18,17 +19,20 @@ enum PeerTabIndex {
   group,
 }
 
+const int kManagedDevicesTabIndex = 5;
+
 class PeerTabModel with ChangeNotifier {
   WeakReference<FFI> parent;
   int get currentTab => _currentTab;
   int _currentTab = 0; // index in tabNames
-  static const int maxTabCount = 5;
+  static const int maxTabCount = 6;
   static const List<String> tabNames = [
     'Recent sessions',
     'Favorites',
     'Discovered',
     'Address book',
     'Accessible devices',
+    'My devices',
   ];
   static const List<IconData> icons = [
     Icons.access_time_filled,
@@ -36,6 +40,7 @@ class PeerTabModel with ChangeNotifier {
     Icons.explore,
     IconFont.addressBook,
     IconFont.deviceGroupFill,
+    Icons.devices,
   ];
   List<bool> isEnabled = List.from([
     true,
@@ -43,6 +48,7 @@ class PeerTabModel with ChangeNotifier {
     !isWeb && bind.mainGetLocalOption(key: "disable-discovery-panel") != "Y",
     !(bind.isDisableAb() || bind.isDisableAccount()),
     !(bind.isDisableGroupPanel() || bind.isDisableAccount()),
+    true,
   ]);
   final List<bool> _isVisible = List.filled(maxTabCount, true, growable: false);
   List<bool> get isVisibleEnabled => () {
@@ -54,8 +60,13 @@ class PeerTabModel with ChangeNotifier {
       }();
   final List<int> orders =
       List.generate(maxTabCount, (index) => index, growable: false);
-  List<int> get visibleEnabledOrderedIndexs =>
-      orders.where((e) => isVisibleEnabled[e]).toList();
+  List<int> get visibleEnabledOrderedIndexs {
+    if (ManagedSession.instance.configured) {
+      return [PeerTabIndex.recent.index, kManagedDevicesTabIndex];
+    }
+    return orders.where((e) => isVisibleEnabled[e]).toList();
+  }
+
   List<Peer> _selectedPeers = List.empty(growable: true);
   List<Peer> get selectedPeers => _selectedPeers;
   bool _multiSelectionMode = false;
