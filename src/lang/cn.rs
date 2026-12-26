@@ -16,7 +16,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Control Remote Desktop", "控制远程桌面"),
         ("Transfer file", "传输文件"),
         ("Connect", "连接"),
-        ("Recent sessions", "最近访问过"),
+    ("Recent sessions", "最近会话"),
         ("Address book", "地址簿"),
         ("Confirmation", "确认"),
         ("TCP tunneling", "TCP 隧道"),
