@@ -24,6 +24,7 @@ import 'package:pull_down_button/pull_down_button.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
+import '../../managed/managed_api.dart';
 import '../../managed/managed_devices_page.dart';
 import '../../managed/managed_session.dart';
 import '../../models/platform_model.dart';
@@ -69,7 +70,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       ),
       ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
     ),
-    _TabEntry(const ManagedDevicesTab()),
+    _TabEntry(const SizedBox.shrink()),
   ];
   RelativeRect? mobileTabContextMenuPos;
 
@@ -87,6 +88,32 @@ class _PeerTabPageState extends State<PeerTabPage>
           ? kManagedDevicesTabIndex
           : PeerTabIndex.recent.index);
     }
+  }
+
+  Peer _managedDevicePeer(ManagedDevice device) {
+    final peer = Peer(
+      id: device.rustdeskId,
+      hash: '',
+      password: '',
+      username: device.username,
+      hostname: device.hostname.isNotEmpty ? device.hostname : device.name,
+      platform: device.platform,
+      alias: device.alias,
+      tags: const [],
+      forceAlwaysRelay: false,
+      rdpPort: '',
+      rdpUsername: '',
+      loginName: '',
+      device_group_name: '',
+      note: '',
+      sameServer: true,
+    );
+    peer.online = device.online ?? false;
+    return peer;
+  }
+
+  Widget _managedDeviceCard(ManagedDevice device) {
+    return ManagedDevicePeerCard(peer: _managedDevicePeer(device));
   }
 
   void _loadLocalOptions() {
@@ -221,6 +248,14 @@ class _PeerTabPageState extends State<PeerTabPage>
     if (ManagedSession.instance.configured &&
         !ManagedSession.instance.loggedIn) {
       child = _ManagedLoginPrompt();
+    } else if (ManagedSession.instance.loggedIn &&
+        model.currentTab == kManagedDevicesTabIndex) {
+      child = Obx(
+        () => ManagedDevicesTab(
+          viewType: peerCardUiType.value.index,
+          cardBuilder: _managedDeviceCard,
+        ),
+      );
     } else if (model.visibleEnabledOrderedIndexs.isEmpty) {
       child = visibleContextMenuListener(Row(
         children: [Expanded(child: InkWell())],
@@ -609,9 +644,12 @@ class _PeerTabPageState extends State<PeerTabPage>
   List<Widget> _landscapeRightActions(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
     if (ManagedSession.instance.configured &&
-        (!ManagedSession.instance.loggedIn ||
-            model.currentTab == kManagedDevicesTabIndex)) {
+        !ManagedSession.instance.loggedIn) {
       return const [];
+    }
+    if (ManagedSession.instance.loggedIn &&
+        model.currentTab == kManagedDevicesTabIndex) {
+      return [PeerViewDropdown()];
     }
     return [
       const PeerSearchBar().marginOnly(right: 13),
@@ -642,9 +680,12 @@ class _PeerTabPageState extends State<PeerTabPage>
   List<Widget> _portraitRightActions(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
     if (ManagedSession.instance.configured &&
-        (!ManagedSession.instance.loggedIn ||
-            model.currentTab == kManagedDevicesTabIndex)) {
+        !ManagedSession.instance.loggedIn) {
       return const [];
+    }
+    if (ManagedSession.instance.loggedIn &&
+        model.currentTab == kManagedDevicesTabIndex) {
+      return [PeerViewDropdown()];
     }
     final screenWidth = MediaQuery.of(context).size.width;
     final leftIconSize = Theme.of(context).iconTheme.size ?? 24;

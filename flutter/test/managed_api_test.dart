@@ -44,6 +44,9 @@ void main() {
         {
           'rustdeskId': '123 456 789',
           'name': 'Office PC',
+          'alias': 'Office PC',
+          'hostname': 'Office-Win',
+          'username': 'alice',
           'platform': 'Windows',
           'online': true,
         },
@@ -59,6 +62,9 @@ void main() {
     expect(devices, hasLength(2));
     expect(devices[0].rustdeskId, '123 456 789');
     expect(devices[0].online, isTrue);
+    expect(devices[0].alias, 'Office PC');
+    expect(devices[0].hostname, 'Office-Win');
+    expect(devices[0].username, 'alice');
     expect(devices[1].name, 'Lab Mac');
     expect(devices[1].online, isFalse);
     expect(devices[1].lastSeen, '2026-12-25T14:00:00+08:00');

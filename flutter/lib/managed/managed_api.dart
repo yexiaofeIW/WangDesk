@@ -97,6 +97,9 @@ class ManagedDevice {
     required this.platform,
     required this.online,
     required this.lastSeen,
+    this.alias = '',
+    this.hostname = '',
+    this.username = '',
   });
 
   final String id;
@@ -105,6 +108,9 @@ class ManagedDevice {
   final String platform;
   final bool? online;
   final String lastSeen;
+  final String alias;
+  final String hostname;
+  final String username;
 
   factory ManagedDevice.fromJson(Map<String, dynamic> data) {
     final rustdeskId = _readString(
@@ -131,6 +137,9 @@ class ManagedDevice {
         data,
         const ['lastSeen', 'last_seen', 'lastOnline', 'last_online'],
       ),
+      alias: _readString(data, const ['alias']),
+      hostname: _readString(data, const ['hostname', 'hostName']),
+      username: _readString(data, const ['username', 'userName']),
     );
   }
 }

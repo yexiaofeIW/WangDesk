@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
-import '../common/formatter/id_formatter.dart';
 import 'managed_api.dart';
 import 'managed_session.dart';
 
 class ManagedDevicesTab extends StatefulWidget {
-  const ManagedDevicesTab({Key? key}) : super(key: key);
+  const ManagedDevicesTab({
+    required this.viewType,
+    required this.cardBuilder,
+    Key? key,
+  }) : super(key: key);
+
+  final int viewType;
+  final Widget Function(ManagedDevice) cardBuilder;
 
   @override
   State<ManagedDevicesTab> createState() => _ManagedDevicesTabState();
@@ -45,6 +51,8 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
     return devices.where((device) {
       final id = device.rustdeskId.replaceAll(RegExp(r'\s+'), '').toLowerCase();
       return device.name.toLowerCase().contains(_query) ||
+          device.username.toLowerCase().contains(_query) ||
+          device.hostname.toLowerCase().contains(_query) ||
           device.platform.toLowerCase().contains(_query) ||
           id.contains(compactQuery);
     }).toList();
@@ -182,96 +190,39 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
               ),
             ),
           ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
-            itemCount: devices.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (context, index) => _DeviceCard(
-              device: devices[index],
-              onConnect: () => connect(context, devices[index].rustdeskId),
-            ),
-          ),
-        ),
+        Expanded(child: _buildDeviceCards(devices)),
       ],
     );
   }
-}
 
-class _DeviceCard extends StatelessWidget {
-  const _DeviceCard({required this.device, required this.onConnect});
-
-  final ManagedDevice device;
-  final VoidCallback onConnect;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final details = <String>[
-      if (device.platform.isNotEmpty) device.platform,
-      if (device.lastSeen.isNotEmpty)
-        '${translate('Last seen')}: ${device.lastSeen}',
-    ];
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: theme.dividerColor.withOpacity(0.5)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-        child: Row(
-          children: [
-            CircleAvatar(
-              backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
-              child: Icon(Icons.computer, color: theme.colorScheme.primary),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(device.name, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  SelectableText(
-                    formatID(device.rustdeskId),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  if (details.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      details.join(' · '),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (device.online != null)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.circle,
-                    size: 9,
-                    color: device.online! ? Colors.green : theme.disabledColor,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    translate(device.online! ? 'Online' : 'Offline'),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            const SizedBox(width: 12),
-            FilledButton(
-              onPressed: onConnect,
-              child: Text(translate('Connect')),
-            ),
-          ],
+  Widget _buildDeviceCards(List<ManagedDevice> devices) {
+    if (widget.viewType == 2) {
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
+        itemCount: devices.length,
+        itemBuilder: (context, index) => Padding(
+          padding: EdgeInsets.only(top: index == 0 ? 0 : 3, bottom: 3),
+          child: SizedBox(
+            height: 45,
+            child: widget.cardBuilder(devices[index]),
+          ),
         ),
+      );
+    }
+    final cardHeight = widget.viewType == 0 ? 140.0 : 42.0;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 6,
+        children: [
+          for (final device in devices)
+            SizedBox(
+              width: 220,
+              height: cardHeight,
+              child: widget.cardBuilder(device),
+            ),
+        ],
       ),
     );
   }

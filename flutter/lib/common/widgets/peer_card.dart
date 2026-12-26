@@ -669,7 +669,8 @@ abstract class BasePeerCard extends StatelessWidget {
       entries: [
         action('Connect'),
         action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
+        if (!isViewCameraMenuHidden())
+          action('View camera', isViewCamera: true),
         if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
         if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
@@ -1114,6 +1115,23 @@ class RecentPeerCard extends BasePeerCard {
   @protected
   @override
   void _update() => bind.mainLoadRecentPeers();
+}
+
+class ManagedDevicePeerCard extends BasePeerCard {
+  ManagedDevicePeerCard({required Peer peer, EdgeInsets? menuPadding, Key? key})
+      : super(
+            peer: peer,
+            tab: PeerTabIndex.recent,
+            menuPadding: menuPadding,
+            key: key);
+
+  @override
+  Future<List<MenuEntryBase<String>>> _buildMenuItems(
+          BuildContext context) async =>
+      _buildConnectionMenuItems(context);
+
+  @override
+  void _update() {}
 }
 
 class FavoritePeerCard extends BasePeerCard {

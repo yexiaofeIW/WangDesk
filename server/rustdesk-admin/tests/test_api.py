@@ -256,6 +256,14 @@ def main():
     check("login user binds current device", st == 200 and body.get("ok") and body.get("owner") == "invitee")
     st, body = ci.req("GET", "/api/client/devices")
     check("auto-bound device appears in own list", st == 200 and [x["rustdeskId"] for x in body["items"]] == ["555666777"])
+    st, text = c.req("POST", "/api/sysinfo", {
+        "id": "555666777", "uuid": "uuid-invitee", "username": "alice",
+        "hostname": "Alice-PC", "os": "Windows",
+    }, token="", raw=True)
+    check("sysinfo saves card metadata", st == 200 and text == "SYSINFO_UPDATED")
+    st, body = ci.req("GET", "/api/client/devices")
+    item = body["items"][0]
+    check("device list includes card metadata", st == 200 and item.get("username") == "alice" and item.get("hostname") == "Alice-PC")
     st, _ = ci.req("POST", "/api/client/devices/bind", {"id": "555666777"})
     check("binding same device is idempotent", st == 200)
 

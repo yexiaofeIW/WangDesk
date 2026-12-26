@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' as material;
 
-import '../common.dart' hide Dialog;
+import '../common.dart';
 import 'managed_api.dart';
 import 'managed_session.dart';
 
@@ -59,7 +60,7 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
+    return material.Dialog(
       insetPadding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
