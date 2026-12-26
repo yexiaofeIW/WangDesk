@@ -873,5 +873,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Register", ""),
         ("Registering...", ""),
         ("Back to login", ""),
+        ("Verify invite code", ""),
+        ("Verifying...", ""),
+        ("Invite code verified", ""),
+        ("Display name (optional)", ""),
    ].iter().cloned().collect();
 }

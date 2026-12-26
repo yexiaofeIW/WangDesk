@@ -328,17 +328,22 @@ class Database:
                 return self.one("SELECT * FROM invites WHERE id=?", (cur.lastrowid,))
         raise RuntimeError("unable to generate a unique invite code")
 
+    def invite_usable(self, invite_code: str, now=None):
+        now = now_ts() if now is None else now
+        inv = self.one("SELECT * FROM invites WHERE code=?", (invite_code,))
+        if not inv or inv.get("revoked"):
+            raise ValueError("邀请码无效或已失效")
+        if inv.get("expires_at") and int(inv["expires_at"]) <= now:
+            raise ValueError("邀请码已过期")
+        if inv.get("max_uses") and int(inv["used_count"]) >= int(inv["max_uses"]):
+            raise ValueError("邀请码使用次数已达上限")
+        return inv
+
     def register_with_invite(self, invite_code: str, username: str, password: str,
                              display_name: str = "") -> int:
         now = now_ts()
         with self.lock:
-            inv = self.one("SELECT * FROM invites WHERE code=?", (invite_code,))
-            if not inv or inv.get("revoked"):
-                raise ValueError("邀请码无效或已失效")
-            if inv.get("expires_at") and int(inv["expires_at"]) <= now:
-                raise ValueError("邀请码已过期")
-            if inv.get("max_uses") and int(inv["used_count"]) >= int(inv["max_uses"]):
-                raise ValueError("邀请码使用次数已达上限")
+            inv = self.invite_usable(invite_code, now)
             if self.one("SELECT id FROM users WHERE username=?", (username,)):
                 raise sqlite3.IntegrityError("username exists")
             uid = self.create_user(username, password, display_name, False)
@@ -564,6 +569,9 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/client/register" and method == "POST":
             self.client_register()
+            return True
+        if path == "/api/client/invite/verify" and method == "POST":
+            self.client_verify_invite()
             return True
         if path == "/api/client/devices" and method == "GET":
             self.client_devices()
@@ -810,6 +818,22 @@ class Handler(BaseHTTPRequestHandler):
                 "isAdmin": bool(row["is_admin"]),
             },
         })
+
+    def client_verify_invite(self):
+        data = self.read_json()
+        if not isinstance(data, dict):
+            self.json(400, {"message": "invalid json"})
+            return
+        invite_code = str(data.get("inviteCode") or data.get("invite_code") or "").strip().upper()
+        if not invite_code:
+            self.json(400, {"message": "邀请码不能为空"})
+            return
+        try:
+            self.db.invite_usable(invite_code)
+        except ValueError as error:
+            self.json(400, {"message": str(error)})
+            return
+        self.json(200, {"valid": True})
 
     def client_devices(self):
         u = self.require_user()

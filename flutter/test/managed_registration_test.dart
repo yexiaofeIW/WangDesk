@@ -75,6 +75,36 @@ void main() {
     expect(requests.single.body['displayName'], 'Alice');
   });
 
+  test('verifies an invitation before registration', () async {
+    responseBody = {'valid': true};
+
+    await ManagedApiClient.verifyInvite(
+      'http://127.0.0.1:${server.port}',
+      'ABCD234567',
+    );
+
+    expect(requests.single.path, '/api/client/invite/verify');
+    expect(requests.single.headers['authorization'], isNull);
+    expect(requests.single.body['inviteCode'], 'ABCD234567');
+  });
+
+  test('exposes an invalid invitation from pre-check', () async {
+    responseStatus = 400;
+    responseBody = {'message': '邀请码已过期'};
+
+    await expectLater(
+      ManagedApiClient.verifyInvite(
+        'http://127.0.0.1:${server.port}',
+        'EXPIRED123',
+      ),
+      throwsA(
+        isA<ManagedApiException>()
+            .having((error) => error.statusCode, 'statusCode', 400)
+            .having((error) => error.message, 'message', '邀请码已过期'),
+      ),
+    );
+  });
+
   test('binds the current device with the access token', () async {
     responseBody = {'ok': true, 'id': '123456789', 'owner': 'alice'};
 

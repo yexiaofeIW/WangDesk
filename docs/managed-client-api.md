@@ -92,6 +92,18 @@ POST /api/client/login
 
 ## 3. 使用邀请码注册
 
+客户端先校验邀请码，通过后才显示设置用户名和密码的表单：
+
+```http
+POST /api/client/invite/verify
+```
+
+```json
+{"inviteCode": "ABCD234567"}
+```
+
+有效时返回 `200` 和 `{"valid": true}`；无效、过期、撤销或用完时返回 `400` 并带 `message`。这个接口只校验，不消耗邀请码次数；最终注册时服务端仍会再次检查邀请码。
+
 ```http
 POST /api/client/register
 ```

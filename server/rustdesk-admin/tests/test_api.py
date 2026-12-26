@@ -220,6 +220,15 @@ def main():
     st, body = c.req("GET", "/api/admin/invites")
     check("admin invite listed", st == 200 and any(x["code"] == invite1 for x in body["invites"]))
 
+    cv = Client(c.base)
+    st, body = cv.req("POST", "/api/client/invite/verify", {"inviteCode": "NOPE"})
+    check("invalid invite fails pre-check", st == 400 and not body.get("valid"))
+    st, body = cv.req("POST", "/api/client/invite/verify", {"inviteCode": invite1})
+    check("valid invite passes pre-check", st == 200 and body.get("valid"))
+    st, body = c.req("GET", "/api/admin/invites")
+    prechecked = next(x for x in body["invites"] if x["code"] == invite1)
+    check("invite pre-check does not consume a use", prechecked["used_count"] == 0 and prechecked["active"])
+
     ci = Client(c.base)
     st, body = ci.req("POST", "/api/client/register", {
         "inviteCode": "NOPE", "username": "invitee", "password": "pass1234",
@@ -237,6 +246,8 @@ def main():
         "inviteCode": invite1, "username": "invitee2", "password": "pass1234",
     })
     check("used-up invite rejected", st == 400 and "上限" in body.get("message", ""))
+    st, body = cv.req("POST", "/api/client/invite/verify", {"inviteCode": invite1})
+    check("used-up invite fails pre-check", st == 400 and "上限" in body.get("message", ""))
 
     st, _ = c.req("POST", "/api/heartbeat", {
         "id": "555666777", "uuid": "uuid-invitee", "ver": "7000000", "modified_at": 0,

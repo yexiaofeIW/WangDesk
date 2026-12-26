@@ -873,5 +873,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Register", "注册"),
         ("Registering...", "正在注册..."),
         ("Back to login", "返回登录"),
+        ("Verify invite code", "验证邀请码"),
+        ("Verifying...", "正在验证..."),
+        ("Invite code verified", "邀请码验证通过"),
+        ("Display name (optional)", "显示名称（选填）"),
     ].iter().cloned().collect();
 }

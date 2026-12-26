@@ -287,6 +287,20 @@ class ManagedApiClient {
     _ensureSuccess(response);
   }
 
+  static Future<void> verifyInvite(
+    String apiServer,
+    String inviteCode,
+  ) async {
+    final response = await _request(
+      () => http.post(
+        _uri(apiServer, '/api/client/invite/verify'),
+        headers: _jsonHeaders,
+        body: jsonEncode({'inviteCode': inviteCode}),
+      ),
+    );
+    _ensureSuccess(response);
+  }
+
   static Future<List<ManagedDevice>> fetchDevices(
     String apiServer,
     String accessToken,

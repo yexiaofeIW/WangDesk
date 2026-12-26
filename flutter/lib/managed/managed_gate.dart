@@ -308,6 +308,7 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _busy = false;
+  bool _inviteVerified = false;
   String? _error;
 
   @override
@@ -324,6 +325,10 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
     if (_busy) return;
     if (_inviteController.text.trim().isEmpty) {
       setState(() => _error = translate('Invite code is required'));
+      return;
+    }
+    if (!_inviteVerified) {
+      await _verifyInvite();
       return;
     }
     if (_usernameController.text.trim().isEmpty) {
@@ -349,6 +354,33 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
         _passwordController.text,
         _displayNameController.text,
       );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = _errorText(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _verifyInvite() async {
+    if (_busy) return;
+    if (_inviteController.text.trim().isEmpty) {
+      setState(() => _error = translate('Invite code is required'));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _inviteVerified = false;
+    });
+    try {
+      await ManagedSession.instance.verifyInvite(_inviteController.text);
+      if (mounted) {
+        setState(() => _inviteVerified = true);
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _error = _errorText(error));
@@ -386,7 +418,12 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           enabled: !_busy,
           textInputAction: TextInputAction.next,
           onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
+            if (_error != null || _inviteVerified) {
+              setState(() {
+                _error = null;
+                _inviteVerified = false;
+              });
+            }
           },
           decoration: InputDecoration(
             labelText: translate('Invite code'),
@@ -394,83 +431,118 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
             border: const OutlineInputBorder(),
           ),
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _usernameController,
-          enabled: !_busy,
-          textInputAction: TextInputAction.next,
-          autofillHints: const [AutofillHints.username],
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
-          decoration: InputDecoration(
-            labelText: translate('Username'),
-            prefixIcon: const Icon(Icons.person_outline),
-            border: const OutlineInputBorder(),
+        if (!_inviteVerified) ...[
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            _ManagedErrorMessage(message: _error!),
+          ],
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: _busy ? null : _verifyInvite,
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.verified_user_outlined),
+            label: Text(
+              _busy
+                  ? translate('Verifying...')
+                  : translate('Verify invite code'),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _displayNameController,
-          enabled: !_busy,
-          textInputAction: TextInputAction.next,
-          decoration: InputDecoration(
-            labelText: translate('Display Name'),
-            prefixIcon: const Icon(Icons.badge_outlined),
-            border: const OutlineInputBorder(),
+        ] else ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.verified, color: Colors.green, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                translate('Invite code verified'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _passwordController,
-          enabled: !_busy,
-          obscureText: true,
-          textInputAction: TextInputAction.next,
-          autofillHints: const [AutofillHints.newPassword],
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
-          decoration: InputDecoration(
-            labelText: translate('Password'),
-            prefixIcon: const Icon(Icons.password),
-            border: const OutlineInputBorder(),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _usernameController,
+            enabled: !_busy,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username],
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            decoration: InputDecoration(
+              labelText: translate('Username'),
+              prefixIcon: const Icon(Icons.person_outline),
+              border: const OutlineInputBorder(),
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _confirmPasswordController,
-          enabled: !_busy,
-          obscureText: true,
-          textInputAction: TextInputAction.done,
-          autofillHints: const [AutofillHints.newPassword],
-          onSubmitted: (_) => _submit(),
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
-          decoration: InputDecoration(
-            labelText: translate('Confirm password'),
-            prefixIcon: const Icon(Icons.password),
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        if (_error != null) ...[
           const SizedBox(height: 12),
-          _ManagedErrorMessage(message: _error!),
-        ],
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          onPressed: _busy ? null : _submit,
-          icon: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.person_add_alt_1),
-          label: Text(
-            _busy ? translate('Registering...') : translate('Register'),
+          TextField(
+            controller: _displayNameController,
+            enabled: !_busy,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: translate('Display name (optional)'),
+              prefixIcon: const Icon(Icons.badge_outlined),
+              border: const OutlineInputBorder(),
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _passwordController,
+            enabled: !_busy,
+            obscureText: true,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.newPassword],
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            decoration: InputDecoration(
+              labelText: translate('Password'),
+              prefixIcon: const Icon(Icons.password),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _confirmPasswordController,
+            enabled: !_busy,
+            obscureText: true,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.newPassword],
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            decoration: InputDecoration(
+              labelText: translate('Confirm password'),
+              prefixIcon: const Icon(Icons.password),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            _ManagedErrorMessage(message: _error!),
+          ],
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: _busy ? null : _submit,
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.person_add_alt_1),
+            label: Text(
+              _busy ? translate('Registering...') : translate('Register'),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         TextButton(
           onPressed: _busy ? null : widget.onBack,

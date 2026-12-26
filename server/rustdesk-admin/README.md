@@ -8,6 +8,7 @@
 |---|---|---|
 | GET | `/api/client/bootstrap` | 返回 ID 服务器、Relay、API 地址和 RustDesk 公钥 |
 | POST | `/api/client/login` | 用户账号密码登录，返回 `accessToken` |
+| POST | `/api/client/invite/verify` | 只校验邀请码是否有效，不消耗次数 |
 | POST | `/api/client/register` | 使用邀请码注册普通账号，成功后返回登录凭据 |
 | GET | `/api/client/devices` | 返回当前账号可见的设备 |
 | POST | `/api/client/devices/bind` | 把当前电脑绑定到登录账号（无主设备才允许） |
@@ -46,6 +47,7 @@
 
 - 管理员在管理台“邀请码”页生成邀请码，可设置有效期和最大使用次数（0 表示不限），也可撤销。
 - 员工在新客户端登录页选择“注册账号”，输入邀请码并自行设置用户名、显示名称和密码。
+- 客户端会先调用 `/api/client/invite/verify` 校验邀请码，通过后才显示设置账号密码的表单；验证不消耗邀请码次数，注册时服务端仍会再校验一次。
 - 邀请码注册的账号固定为普通用户；不能通过邀请码注册管理员。
 - 注册成功后客户端直接登录，并自动绑定当前电脑。
 - `POST /api/client/register` 请求字段：`inviteCode`、`username`、`password`、`displayName`（可选）。

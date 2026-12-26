@@ -155,6 +155,13 @@ class ManagedSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> verifyInvite(String inviteCode) async {
+    if (!_configured) {
+      throw ManagedApiException('Connect to server first');
+    }
+    await ManagedApiClient.verifyInvite(_apiServer, inviteCode.trim());
+  }
+
   Future<void> refreshDevices() async {
     if (!_loggedIn || _loadingDevices) return;
     _loadingDevices = true;
