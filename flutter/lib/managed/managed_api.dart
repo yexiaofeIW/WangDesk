@@ -43,11 +43,13 @@ class ManagedUser {
     required this.id,
     required this.username,
     required this.displayName,
+    this.isAdmin = false,
   });
 
   final String id;
   final String username;
   final String displayName;
+  final bool isAdmin;
 
   String get label =>
       displayName.trim().isEmpty ? username : displayName.trim();
@@ -63,6 +65,7 @@ class ManagedUser {
       id: _readString(data, const ['id', 'userId', 'user_id']),
       username: username,
       displayName: displayName,
+      isAdmin: _readNullableBool(data, const ['isAdmin', 'is_admin']) ?? false,
     );
   }
 
@@ -70,6 +73,7 @@ class ManagedUser {
         'id': id,
         'username': username,
         'displayName': displayName,
+        'isAdmin': isAdmin,
       };
 }
 
@@ -296,6 +300,21 @@ class ManagedApiClient {
         _uri(apiServer, '/api/client/invite/verify'),
         headers: _jsonHeaders,
         body: jsonEncode({'inviteCode': inviteCode}),
+      ),
+    );
+    _ensureSuccess(response);
+  }
+
+  static Future<void> checkDeviceIdAvailable(
+    String apiServer,
+    String accessToken,
+    String id,
+  ) async {
+    final response = await _request(
+      () => http.post(
+        _uri(apiServer, '/api/client/devices/check-id'),
+        headers: _authHeaders(accessToken),
+        body: jsonEncode({'id': id}),
       ),
     );
     _ensureSuccess(response);

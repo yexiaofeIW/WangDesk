@@ -877,5 +877,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Verifying...", "正在验证..."),
         ("Invite code verified", "邀请码验证通过"),
         ("Display name (optional)", "显示名称（选填）"),
+        ("Local device info", "本机被控信息"),
+        ("Hide password", "隐藏密码"),
+        ("Show password", "显示密码"),
+        ("Temporary password is disabled", "临时密码未启用"),
+        ("Copy", "复制"),
+        ("Only administrators can change the device ID", "只有管理员可以修改设备 ID"),
+        ("Please log in on the login page", "请在新客户端登录页登录"),
     ].iter().cloned().collect();
 }

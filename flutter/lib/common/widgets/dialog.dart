@@ -17,6 +17,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_hbb/utils/http_service.dart' as http;
 
 import '../../common.dart';
+import '../../managed/managed_api.dart';
+import '../../managed/managed_session.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import 'address_book.dart';
@@ -71,6 +73,11 @@ class RegexValidationRule extends ValidationRule {
 }
 
 void changeIdDialog() {
+  if (ManagedSession.instance.configured &&
+      ManagedSession.instance.user?.isAdmin != true) {
+    showToast(translate('Only administrators can change the device ID'));
+    return;
+  }
   var newId = "";
   var msg = "";
   var isInProgress = false;
@@ -96,6 +103,23 @@ void changeIdDialog() {
               : violations.map((r) => r.name).join(', ');
         });
         return;
+      }
+
+      if (ManagedSession.instance.configured) {
+        try {
+          final currentId = (await bind.mainGetMyId()).trim();
+          if (newId == currentId) {
+            close();
+            return;
+          }
+          await ManagedSession.instance.checkDeviceIdAvailable(newId);
+        } catch (error) {
+          setState(() {
+            msg =
+                error is ManagedApiException ? error.message : error.toString();
+          });
+          return;
+        }
       }
 
       setState(() {
@@ -215,8 +239,9 @@ void changeIpList(String option, {Function()? callback}) async {
   final isOptFixed = isOptionFixed(option);
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
-      title: Text(translate(
-          option == kOptionIpBlacklist ? 'IP blacklisting' : 'IP Whitelisting')),
+      title: Text(translate(option == kOptionIpBlacklist
+          ? 'IP blacklisting'
+          : 'IP Whitelisting')),
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2828,7 +2853,8 @@ void confrimDeleteTrustedDevicesDialog(
         trustedDevices.clear();
         selectedDevices.clear();
       } else {
-        final json = jsonEncode(selectedDevices.map((e) => e.toList()).toList());
+        final json =
+            jsonEncode(selectedDevices.map((e) => e.toList()).toList());
         await bind.mainRemoveTrustedDevices(json: json);
         trustedDevices.removeWhere((element) {
           return selectedDevices.contains(element.recordId);

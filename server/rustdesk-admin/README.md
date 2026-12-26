@@ -11,7 +11,8 @@
 | POST | `/api/client/invite/verify` | 只校验邀请码是否有效，不消耗次数 |
 | POST | `/api/client/register` | 使用邀请码注册普通账号，成功后返回登录凭据 |
 | GET | `/api/client/devices` | 返回当前账号可见的设备 |
-| POST | `/api/client/devices/bind` | 把当前电脑绑定到登录账号（无主设备才允许） |
+| POST | `/api/client/devices/bind` | 登录时把当前电脑绑定到登录账号，换账号时改绑 |
+| POST | `/api/client/devices/check-id` | 管理员检查新设备 ID 是否可用 |
 | POST | `/api/client/logout` | 注销当前 token |
 
 `/api/login`、`/api/peers`、`/api/ab/*`、`/api/admin/*` 等原有接口保持兼容。
@@ -37,8 +38,10 @@
 ## 设备权限
 
 - `/api/client/devices` 只返回 `devices.owner` 等于当前**登录用户名**的设备，管理员账号也一样。
-- 客户端登录后调用 `/api/client/devices/bind` 自动绑定当前电脑；只允许绑定 `owner` 为空的设备。已属于其他账号的设备会返回 409，不会自动抢占。
+- 客户端登录成功后调用 `/api/client/devices/bind` 把当前电脑绑定到当前账号；如果该设备属于其他账号，会改绑到当前登录账号。
+- 退出登录不会清除设备归属，设备仍属于最后登录的账号。
 - 管理台的 `/api/admin/devices` 仍可查看全部设备，管理员可在“设备台账 → 编辑 → 使用人”转移归属。
+- 修改设备 ID 仅管理员可以操作；新 ID 已存在时 `/api/client/devices/check-id` 返回 409，不覆盖、不合并。
 - 原有的 `/api/peers` 行为保持不变，仍返回全部设备，避免影响旧客户端。
 
 设备在线状态由原有 `/api/heartbeat` 更新，`/api/client/devices` 用 `online` 和 `lastSeen` 返回。

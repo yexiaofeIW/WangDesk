@@ -28,6 +28,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
+import '../../managed/managed_session.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
@@ -534,7 +535,10 @@ class _GeneralState extends State<_General> {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
     final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+        (isMacOS &&
+            bind.mainIsInstalled() &&
+            bind.mainIsInstalledDaemon(prompt: false) &&
+            !bind.isCustomClient());
     final children = <Widget>[
       if (!isWeb && isWindows && !incomingOnly)
         _OptionCheckBox(
@@ -1077,7 +1081,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 permissions(context),
                 password(context),
                 _Card(title: '2FA', children: [tfa()]),
-                if (!isChangeIdDisabled())
+                if (!isChangeIdDisabled() &&
+                    (!ManagedSession.instance.configured ||
+                        ManagedSession.instance.user?.isAdmin == true))
                   _Card(title: 'ID', children: [changeId()]),
                 more(context),
               ]),
@@ -1182,15 +1188,16 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               child: _OptionCheckBox(context, "Enable trusted devices",
                   kOptionEnableTrustedDevices,
                   optSetter: (key, value) async {
-                try {
-                  await mainSetBoolOption(key, value);
-                } catch (error) {
-                  showToast(error.toString());
-                }
-              },
-                  enabled: !locked, update: (v) {
-                setState(() {});
-              }),
+                    try {
+                      await mainSetBoolOption(key, value);
+                    } catch (error) {
+                      showToast(error.toString());
+                    }
+                  },
+                  enabled: !locked,
+                  update: (v) {
+                    setState(() {});
+                  }),
             ),
           ),
           if (mainGetBoolOptionSync(kOptionEnableTrustedDevices))
@@ -2361,6 +2368,9 @@ class _Account extends StatefulWidget {
 class _AccountState extends State<_Account> {
   @override
   Widget build(BuildContext context) {
+    if (ManagedSession.instance.configured) {
+      return const _ManagedAccountView();
+    }
     final scrollController = ScrollController();
     return ListView(
       controller: scrollController,
@@ -2440,6 +2450,111 @@ class _AccountState extends State<_Account> {
     return buildAvatarWidget(
       avatar: avatar,
       size: 44,
+    );
+  }
+}
+
+class _ManagedAccountView extends StatelessWidget {
+  const _ManagedAccountView({Key? key}) : super(key: key);
+
+  Future<void> _logout(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(translate('Logout')),
+        content: Text(translate('logout_tip')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(translate('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(translate('Logout')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ManagedSession.instance.logout();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ManagedSession.instance,
+      builder: (context, _) {
+        final session = ManagedSession.instance;
+        final user = session.user;
+        if (user == null) return const SizedBox.shrink();
+        final theme = Theme.of(context);
+        return ListView(
+          children: [
+            _Card(title: 'Account', children: [
+              Container(
+                margin: const EdgeInsets.only(left: 18, top: 16),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor:
+                          theme.colorScheme.primary.withOpacity(0.1),
+                      child: Icon(
+                        Icons.person_outline,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '@${user.username}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 18, top: 12),
+                child: Row(
+                  children: [
+                    const Icon(Icons.dns_outlined, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${translate('Server')}: ${session.serverName}',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _Button('Logout', () => _logout(context)),
+            ])
+          ],
+        ).marginOnly(bottom: _kListViewBottomMargin);
+      },
     );
   }
 }

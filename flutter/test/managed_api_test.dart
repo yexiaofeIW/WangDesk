@@ -87,4 +87,19 @@ void main() {
       ),
     );
   });
+
+  test('parses the administrator flag from a user', () {
+    expect(
+      ManagedUser.fromJson({
+        'username': 'admin',
+        'displayName': 'Administrator',
+        'isAdmin': true,
+      }).isAdmin,
+      isTrue,
+    );
+    expect(
+      ManagedUser.fromJson({'username': 'alice'}).isAdmin,
+      isFalse,
+    );
+  });
 }

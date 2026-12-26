@@ -126,6 +126,7 @@ class ManagedSession extends ChangeNotifier {
     _devicesError = null;
     _deviceBindingError = null;
     await _writeAuthPrefs();
+    await _bindCurrentDevice();
     notifyListeners();
   }
 
@@ -152,6 +153,7 @@ class ManagedSession extends ChangeNotifier {
     _devicesError = null;
     _deviceBindingError = null;
     await _writeAuthPrefs();
+    await _bindCurrentDevice();
     notifyListeners();
   }
 
@@ -162,14 +164,27 @@ class ManagedSession extends ChangeNotifier {
     await ManagedApiClient.verifyInvite(_apiServer, inviteCode.trim());
   }
 
+  Future<void> checkDeviceIdAvailable(String id) async {
+    if (!_configured || !_loggedIn) {
+      throw ManagedApiException('Connect to server first');
+    }
+    await ManagedApiClient.checkDeviceIdAvailable(
+      _apiServer,
+      _accessToken,
+      id.trim(),
+    );
+  }
+
   Future<void> refreshDevices() async {
     if (!_loggedIn || _loadingDevices) return;
     _loadingDevices = true;
     _devicesError = null;
-    _deviceBindingError = null;
     notifyListeners();
     try {
-      await _bindCurrentDevice();
+      if (_deviceBindingError != null) {
+        _deviceBindingError = null;
+        await _bindCurrentDevice();
+      }
       _devices = await ManagedApiClient.fetchDevices(_apiServer, _accessToken);
     } on ManagedApiException catch (error) {
       if (error.isUnauthorized) {
@@ -211,6 +226,7 @@ class ManagedSession extends ChangeNotifier {
   }
 
   Future<void> _bindCurrentDevice() async {
+    _deviceBindingError = null;
     try {
       final id = (await bind.mainGetMyId()).trim();
       if (id.isEmpty) {
@@ -225,7 +241,6 @@ class ManagedSession extends ChangeNotifier {
         uuid: uuid,
       );
     } on ManagedApiException catch (error) {
-      if (error.isUnauthorized) rethrow;
       _deviceBindingError = error.displayText;
     } catch (error) {
       _deviceBindingError = error.toString();

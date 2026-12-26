@@ -579,6 +579,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client/devices/bind" and method == "POST":
             self.client_bind_device()
             return True
+        if path == "/api/client/devices/check-id" and method == "POST":
+            self.client_check_device_id()
+            return True
         if path == "/api/client/logout" and method == "POST":
             self.client_logout()
             return True
@@ -879,12 +882,13 @@ class Handler(BaseHTTPRequestHandler):
         dev = self.db.one("SELECT * FROM devices WHERE id=?", (did,))
         if dev:
             owner = str(dev.get("owner") or "").strip()
-            if owner and owner != u["username"]:
-                self.json(409, {"message": "该设备已绑定到其他账号，请联系管理员"})
-                return
-            if not owner:
+            if owner != u["username"]:
                 self.db.exec("UPDATE devices SET owner=? WHERE id=?", (u["username"], did))
-                self.db.audit(u["username"], "client_device_bind", "device", did, ip)
+                action = "client_device_rebind" if owner else "client_device_bind"
+                self.db.audit(
+                    u["username"], action, "device",
+                    f"{owner} -> {u['username']}" if owner else did, ip,
+                )
             self.json(200, {"ok": True, "id": did, "owner": u["username"]})
             return
         now = now_ts()
@@ -899,13 +903,30 @@ class Handler(BaseHTTPRequestHandler):
             # Another heartbeat may have inserted the device at the same time.
             again = self.db.one("SELECT * FROM devices WHERE id=?", (did,))
             owner = str((again or {}).get("owner") or "").strip()
-            if owner and owner != u["username"]:
-                self.json(409, {"message": "该设备已绑定到其他账号，请联系管理员"})
-                return
-            if again and not owner:
+            if again and owner != u["username"]:
                 self.db.exec("UPDATE devices SET owner=? WHERE id=?", (u["username"], did))
-                self.db.audit(u["username"], "client_device_bind", "device", did, ip)
+                action = "client_device_rebind" if owner else "client_device_bind"
+                self.db.audit(
+                    u["username"], action, "device",
+                    f"{owner} -> {u['username']}" if owner else did, ip,
+                )
         self.json(200, {"ok": True, "id": did, "owner": u["username"]})
+
+    def client_check_device_id(self):
+        if not self.require_admin():
+            return
+        data = self.read_json()
+        if not isinstance(data, dict):
+            self.json(400, {"message": "invalid json"})
+            return
+        did = str(data.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{5,15}", did):
+            self.json(400, {"message": "设备 ID 格式无效"})
+            return
+        if self.db.one("SELECT id FROM devices WHERE id=?", (did,)):
+            self.json(409, {"message": "设备 ID 已存在"})
+            return
+        self.json(200, {"available": True})
 
     def client_logout(self):
         token = self.bearer()

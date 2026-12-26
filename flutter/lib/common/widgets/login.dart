@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../common.dart';
 import '../../consts.dart';
+import '../../managed/managed_session.dart';
 import './dialog.dart';
 import './oidc_auth_status.dart';
 
@@ -703,6 +704,10 @@ Future<bool?>? _activeLoginDialog;
 
 // call this directly
 Future<bool?> loginDialog() {
+  if (ManagedSession.instance.configured) {
+    showToast(translate('Please log in on the login page'));
+    return Future.value(false);
+  }
   final activeDialog = _activeLoginDialog;
   if (activeDialog != null) {
     return activeDialog;

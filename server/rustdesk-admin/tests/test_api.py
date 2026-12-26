@@ -268,16 +268,34 @@ def main():
     check("second invite registration", st == 200 and body.get("accessToken"))
     cj.token = body["accessToken"]
     st, body = cj.req("POST", "/api/client/devices/bind", {"id": "555666777"})
-    check("cannot steal another account's device", st == 409 and "已绑定" in body.get("message", ""))
+    check("login rebinds current device to new account", st == 200 and body.get("owner") == "other")
+    st, body = ci.req("GET", "/api/client/devices")
+    check("previous account no longer owns rebound device", st == 200 and body["items"] == [])
     st, body = cj.req("GET", "/api/client/devices")
-    check("steal attempt leaves device list empty", st == 200 and body["items"] == [])
+    check("new account now sees rebound device", st == 200 and [x["rustdeskId"] for x in body["items"]] == ["555666777"])
     st, body = cj.req("POST", "/api/client/devices/bind", {"id": "777888999"})
     check("binding a not-yet-heartbeat device claims it", st == 200 and body.get("owner") == "other")
     st, body = cj.req("GET", "/api/client/devices")
-    check("newly claimed device is visible", st == 200 and [x["rustdeskId"] for x in body["items"]] == ["777888999"])
+    check("newly claimed device is visible", st == 200 and {x["rustdeskId"] for x in body["items"]} == {"555666777", "777888999"})
     st, body = c.req("GET", "/api/admin/devices")
     owners = {x["id"]: x.get("owner") for x in body["devices"]}
-    check("admin ledger shows both owners", st == 200 and owners.get("555666777") == "invitee" and owners.get("777888999") == "other")
+    check("admin ledger shows rebound owners", st == 200 and owners.get("555666777") == "other" and owners.get("777888999") == "other")
+    st, _ = cj.req("POST", "/api/client/logout", {})
+    check("logout leaves ownership with last account", st == 200)
+    st, body = c.req("GET", "/api/admin/devices")
+    owners = {x["id"]: x.get("owner") for x in body["devices"]}
+    check("owner survives logout", owners.get("555666777") == "other")
+    st, _ = c.req("POST", "/api/heartbeat", {
+        "id": "EXISTING1", "uuid": "uuid-existing", "ver": "7000000", "modified_at": 0,
+    }, token="")
+    st, body = c.req("POST", "/api/client/devices/check-id", {"id": "EXISTING1"})
+    check("existing device ID is rejected", st == 409 and "已存在" in body.get("message", ""))
+    st, body = c.req("POST", "/api/client/devices/check-id", {"id": "NEWID1234"})
+    check("unused device ID is available", st == 200 and body.get("available"))
+    st, body = ci.req("POST", "/api/client/devices/check-id", {"id": "NEWID1234"})
+    check("only admin may change device ID", st == 403)
+    st, body = c.req("POST", "/api/client/devices/check-id", {"id": "1bad"})
+    check("invalid changed device ID is rejected", st == 400)
 
     st, body = c.req("POST", "/api/admin/invites", {"max_uses": 0, "expires_days": 0})
     revoke_id, revoke_code = body["invite"]["id"], body["invite"]["code"]

@@ -152,18 +152,12 @@ class _ManagedDevicesPageState extends State<ManagedDevicesPage>
                           onSelected: (value) {
                             if (value == 'change') {
                               _signOut(clearServer: true);
-                            } else if (value == 'logout') {
-                              _signOut();
                             }
                           },
                           itemBuilder: (context) => [
                             PopupMenuItem(
                               value: 'change',
                               child: Text(translate('Change server')),
-                            ),
-                            PopupMenuItem(
-                              value: 'logout',
-                              child: Text(translate('Logout')),
                             ),
                           ],
                         ),

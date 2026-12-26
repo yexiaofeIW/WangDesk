@@ -105,6 +105,38 @@ void main() {
     );
   });
 
+  test('checks a new device ID with the access token', () async {
+    responseBody = {'available': true};
+
+    await ManagedApiClient.checkDeviceIdAvailable(
+      'http://127.0.0.1:${server.port}',
+      'admin-token',
+      'NEWID1234',
+    );
+
+    expect(requests.single.path, '/api/client/devices/check-id');
+    expect(requests.single.headers['authorization'], 'Bearer admin-token');
+    expect(requests.single.body['id'], 'NEWID1234');
+  });
+
+  test('exposes a duplicate device ID conflict', () async {
+    responseStatus = 409;
+    responseBody = {'message': '设备 ID 已存在'};
+
+    await expectLater(
+      ManagedApiClient.checkDeviceIdAvailable(
+        'http://127.0.0.1:${server.port}',
+        'admin-token',
+        'EXISTING123',
+      ),
+      throwsA(
+        isA<ManagedApiException>()
+            .having((error) => error.statusCode, 'statusCode', 409)
+            .having((error) => error.message, 'message', '设备 ID 已存在'),
+      ),
+    );
+  });
+
   test('binds the current device with the access token', () async {
     responseBody = {'ok': true, 'id': '123456789', 'owner': 'alice'};
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../common.dart';
 import 'managed_api.dart';
+import 'managed_local_device.dart';
 import 'managed_session.dart';
 
 class ManagedGatePage extends StatelessWidget {
@@ -281,6 +282,11 @@ class _LoginFormState extends State<_LoginForm> {
                   }),
           child: Text(translate('Register account')),
         ),
+        TextButton.icon(
+          onPressed: _busy ? null : () => showManagedLocalDeviceInfo(context),
+          icon: const Icon(Icons.computer_outlined, size: 18),
+          label: Text(translate('Local device info')),
+        ),
         TextButton(
           onPressed: _busy ? null : _changeServer,
           child: Text(translate('Change server')),
@@ -392,10 +398,112 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
     }
   }
 
+  Widget _buildAccountForm(BuildContext context) {
+    final theme = Theme.of(context);
+    return _ManagedFormScaffold(
+      compact: true,
+      children: [
+        Icon(Icons.person_add_alt_1_outlined, size: 42, color: MyTheme.accent),
+        const SizedBox(height: 10),
+        Text(
+          translate('Register account'),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _usernameController,
+          autofocus: true,
+          enabled: !_busy,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.username],
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            labelText: translate('Username'),
+            prefixIcon: const Icon(Icons.person_outline),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _displayNameController,
+          enabled: !_busy,
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            labelText: translate('Display name (optional)'),
+            prefixIcon: const Icon(Icons.badge_outlined),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _passwordController,
+          enabled: !_busy,
+          obscureText: true,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.newPassword],
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            labelText: translate('Password'),
+            prefixIcon: const Icon(Icons.password),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _confirmPasswordController,
+          enabled: !_busy,
+          obscureText: true,
+          textInputAction: TextInputAction.done,
+          autofillHints: const [AutofillHints.newPassword],
+          onSubmitted: (_) => _submit(),
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            labelText: translate('Confirm password'),
+            prefixIcon: const Icon(Icons.password),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          _ManagedErrorMessage(message: _error!),
+        ],
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _busy ? null : _submit,
+          icon: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.person_add_alt_1),
+          label: Text(
+            _busy ? translate('Registering...') : translate('Register'),
+          ),
+        ),
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: _busy ? null : widget.onBack,
+          child: Text(translate('Back to login')),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final session = ManagedSession.instance;
+    if (_inviteVerified) {
+      return _buildAccountForm(context);
+    }
     return _ManagedFormScaffold(
       children: [
         Icon(Icons.person_add_alt_1_outlined, size: 54, color: MyTheme.accent),
@@ -431,118 +539,24 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
             border: const OutlineInputBorder(),
           ),
         ),
-        if (!_inviteVerified) ...[
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            _ManagedErrorMessage(message: _error!),
-          ],
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy ? null : _verifyInvite,
-            icon: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.verified_user_outlined),
-            label: Text(
-              _busy
-                  ? translate('Verifying...')
-                  : translate('Verify invite code'),
-            ),
-          ),
-        ] else ...[
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.verified, color: Colors.green, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                translate('Invite code verified'),
-                style: theme.textTheme.bodyMedium,
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: _usernameController,
-            enabled: !_busy,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.username],
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            decoration: InputDecoration(
-              labelText: translate('Username'),
-              prefixIcon: const Icon(Icons.person_outline),
-              border: const OutlineInputBorder(),
-            ),
-          ),
+        if (_error != null) ...[
           const SizedBox(height: 12),
-          TextField(
-            controller: _displayNameController,
-            enabled: !_busy,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: translate('Display name (optional)'),
-              prefixIcon: const Icon(Icons.badge_outlined),
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _passwordController,
-            enabled: !_busy,
-            obscureText: true,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.newPassword],
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            decoration: InputDecoration(
-              labelText: translate('Password'),
-              prefixIcon: const Icon(Icons.password),
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _confirmPasswordController,
-            enabled: !_busy,
-            obscureText: true,
-            textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.newPassword],
-            onSubmitted: (_) => _submit(),
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
-            decoration: InputDecoration(
-              labelText: translate('Confirm password'),
-              prefixIcon: const Icon(Icons.password),
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            _ManagedErrorMessage(message: _error!),
-          ],
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _busy ? null : _submit,
-            icon: _busy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.person_add_alt_1),
-            label: Text(
-              _busy ? translate('Registering...') : translate('Register'),
-            ),
-          ),
+          _ManagedErrorMessage(message: _error!),
         ],
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          onPressed: _busy ? null : _verifyInvite,
+          icon: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.verified_user_outlined),
+          label: Text(
+            _busy ? translate('Verifying...') : translate('Verify invite code'),
+          ),
+        ),
         const SizedBox(height: 8),
         TextButton(
           onPressed: _busy ? null : widget.onBack,
@@ -554,9 +568,10 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
 }
 
 class _ManagedFormScaffold extends StatelessWidget {
-  const _ManagedFormScaffold({required this.children});
+  const _ManagedFormScaffold({required this.children, this.compact = false});
 
   final List<Widget> children;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -564,7 +579,7 @@ class _ManagedFormScaffold extends StatelessWidget {
       color: Theme.of(context).colorScheme.surface,
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
+          padding: EdgeInsets.all(compact ? 16 : 32),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: Card(
@@ -576,7 +591,12 @@ class _ManagedFormScaffold extends StatelessWidget {
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(32, 34, 32, 24),
+                padding: EdgeInsets.fromLTRB(
+                  32,
+                  compact ? 20 : 34,
+                  32,
+                  compact ? 16 : 24,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

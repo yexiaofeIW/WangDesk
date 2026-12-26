@@ -35,6 +35,7 @@ const ACTION_LABELS = {
   strategy_create: '新建配置策略', strategy_update: '修改配置策略', strategy_delete: '删除配置策略',
   user_create: '新建账号', user_update: '修改账号', user_disable: '禁用账号',
   client_register: '客户端邀请注册', client_device_bind: '客户端绑定设备',
+  client_device_rebind: '客户端换绑设备',
   invite_create: '新建邀请码', invite_update: '修改邀请码',
   ab_peer_add: '地址簿添加设备', ab_peer_update: '地址簿修改设备', ab_peer_delete: '地址簿删除设备',
   audit_note: '会话备注',

@@ -328,5 +328,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Verifying...", ""),
         ("Invite code verified", ""),
         ("Display name (optional)", ""),
+        ("Local device info", ""),
+        ("Hide password", ""),
+        ("Show password", ""),
+        ("Temporary password is disabled", ""),
+        ("Copy", ""),
+        ("Only administrators can change the device ID", ""),
+        ("Please log in on the login page", ""),
     ].iter().cloned().collect();
 }
