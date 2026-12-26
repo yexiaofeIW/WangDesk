@@ -204,6 +204,42 @@ class _ManagedDevicesPageState extends State<ManagedDevicesPage>
   }
 
   Widget _buildDevices(BuildContext context, ManagedSession session) {
+    final bindingError = session.deviceBindingError;
+    if (bindingError != null) {
+      return Column(
+        children: [
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context)
+                  .colorScheme
+                  .errorContainer
+                  .withOpacity(0.55),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_outlined,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(bindingError)),
+              ],
+            ),
+          ),
+          Expanded(child: _buildDeviceList(context, session)),
+        ],
+      );
+    }
+    return _buildDeviceList(context, session);
+  }
+
+  Widget _buildDeviceList(BuildContext context, ManagedSession session) {
     final devices = _filteredDevices(session.devices);
     if (session.devices.isEmpty && session.loadingDevices) {
       return const Center(child: CircularProgressIndicator());

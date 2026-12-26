@@ -8,7 +8,9 @@
 |---|---|---|
 | GET | `/api/client/bootstrap` | 返回 ID 服务器、Relay、API 地址和 RustDesk 公钥 |
 | POST | `/api/client/login` | 用户账号密码登录，返回 `accessToken` |
+| POST | `/api/client/register` | 使用邀请码注册普通账号，成功后返回登录凭据 |
 | GET | `/api/client/devices` | 返回当前账号可见的设备 |
+| POST | `/api/client/devices/bind` | 把当前电脑绑定到登录账号（无主设备才允许） |
 | POST | `/api/client/logout` | 注销当前 token |
 
 `/api/login`、`/api/peers`、`/api/ab/*`、`/api/admin/*` 等原有接口保持兼容。
@@ -33,12 +35,21 @@
 
 ## 设备权限
 
-- `admin` 账号可以看到全部设备。
-- 普通账号只能看到 `devices.owner` 等于其 **登录用户名** 的设备。
-- 管理员在管理台的“设备台账 → 编辑 → 使用人”填写用户名，即完成设备归属分配。
+- `/api/client/devices` 只返回 `devices.owner` 等于当前**登录用户名**的设备，管理员账号也一样。
+- 客户端登录后调用 `/api/client/devices/bind` 自动绑定当前电脑；只允许绑定 `owner` 为空的设备。已属于其他账号的设备会返回 409，不会自动抢占。
+- 管理台的 `/api/admin/devices` 仍可查看全部设备，管理员可在“设备台账 → 编辑 → 使用人”转移归属。
 - 原有的 `/api/peers` 行为保持不变，仍返回全部设备，避免影响旧客户端。
 
 设备在线状态由原有 `/api/heartbeat` 更新，`/api/client/devices` 用 `online` 和 `lastSeen` 返回。
+
+## 邀请码注册
+
+- 管理员在管理台“邀请码”页生成邀请码，可设置有效期和最大使用次数（0 表示不限），也可撤销。
+- 员工在新客户端登录页选择“注册账号”，输入邀请码并自行设置用户名、显示名称和密码。
+- 邀请码注册的账号固定为普通用户；不能通过邀请码注册管理员。
+- 注册成功后客户端直接登录，并自动绑定当前电脑。
+- `POST /api/client/register` 请求字段：`inviteCode`、`username`、`password`、`displayName`（可选）。
+- 管理员邀请码接口：`GET /api/admin/invites`、`POST /api/admin/invites`、`PATCH /api/admin/invites/<id>`（`{"revoked": true}`）。
 
 ## HTTPS
 

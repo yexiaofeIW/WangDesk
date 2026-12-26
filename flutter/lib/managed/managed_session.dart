@@ -34,6 +34,7 @@ class ManagedSession extends ChangeNotifier {
   ManagedUser? _user;
   List<ManagedDevice> _devices = const [];
   String? _devicesError;
+  String? _deviceBindingError;
 
   bool get initialized => _initialized;
   bool get configured => _configured;
@@ -45,6 +46,7 @@ class ManagedSession extends ChangeNotifier {
   ManagedUser? get user => _user;
   List<ManagedDevice> get devices => _devices;
   String? get devicesError => _devicesError;
+  String? get deviceBindingError => _deviceBindingError;
 
   void restoreLocal() {
     if (_initialized) return;
@@ -122,6 +124,33 @@ class ManagedSession extends ChangeNotifier {
     _loggedIn = true;
     _devices = const [];
     _devicesError = null;
+    _deviceBindingError = null;
+    await _writeAuthPrefs();
+    notifyListeners();
+  }
+
+  Future<void> register(
+    String inviteCode,
+    String username,
+    String password,
+    String displayName,
+  ) async {
+    if (!_configured) {
+      throw ManagedApiException('Connect to server first');
+    }
+    final result = await ManagedApiClient.register(
+      _apiServer,
+      inviteCode.trim(),
+      username.trim(),
+      password,
+      displayName.trim(),
+    );
+    _accessToken = result.accessToken;
+    _user = result.user;
+    _loggedIn = true;
+    _devices = const [];
+    _devicesError = null;
+    _deviceBindingError = null;
     await _writeAuthPrefs();
     notifyListeners();
   }
@@ -130,8 +159,10 @@ class ManagedSession extends ChangeNotifier {
     if (!_loggedIn || _loadingDevices) return;
     _loadingDevices = true;
     _devicesError = null;
+    _deviceBindingError = null;
     notifyListeners();
     try {
+      await _bindCurrentDevice();
       _devices = await ManagedApiClient.fetchDevices(_apiServer, _accessToken);
     } on ManagedApiException catch (error) {
       if (error.isUnauthorized) {
@@ -172,6 +203,28 @@ class ManagedSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _bindCurrentDevice() async {
+    try {
+      final id = (await bind.mainGetMyId()).trim();
+      if (id.isEmpty) {
+        _deviceBindingError = 'Server response is invalid';
+        return;
+      }
+      final uuid = (await bind.mainGetUuid()).trim();
+      await ManagedApiClient.bindDevice(
+        _apiServer,
+        _accessToken,
+        id,
+        uuid: uuid,
+      );
+    } on ManagedApiException catch (error) {
+      if (error.isUnauthorized) rethrow;
+      _deviceBindingError = error.displayText;
+    } catch (error) {
+      _deviceBindingError = error.toString();
+    }
+  }
+
   Future<void> _revokeSession(String apiServer, String token) async {
     try {
       await ManagedApiClient.logout(apiServer, token);
@@ -187,6 +240,7 @@ class ManagedSession extends ChangeNotifier {
     _loggedIn = false;
     _devices = const [];
     _devicesError = null;
+    _deviceBindingError = null;
     await _clearStoredAuth();
     if (clearRememberedPasswords) {
       await _forgetPasswords(devices ?? const []);

@@ -218,6 +218,33 @@ class ManagedApiClient {
       ),
     );
     _ensureSuccess(response);
+    return _loginResult(response);
+  }
+
+  static Future<ManagedLoginResult> register(
+    String apiServer,
+    String inviteCode,
+    String username,
+    String password,
+    String displayName,
+  ) async {
+    final response = await _request(
+      () => http.post(
+        _uri(apiServer, '/api/client/register'),
+        headers: _jsonHeaders,
+        body: jsonEncode({
+          'inviteCode': inviteCode,
+          'username': username,
+          'password': password,
+          'displayName': displayName,
+        }),
+      ),
+    );
+    _ensureSuccess(response);
+    return _loginResult(response);
+  }
+
+  static ManagedLoginResult _loginResult(http.Response response) {
     final data = _decodeObject(response);
     final accessToken = _readString(
       data,
@@ -242,6 +269,22 @@ class ManagedApiClient {
       ),
       user: user,
     );
+  }
+
+  static Future<void> bindDevice(
+    String apiServer,
+    String accessToken,
+    String id, {
+    String uuid = '',
+  }) async {
+    final response = await _request(
+      () => http.post(
+        _uri(apiServer, '/api/client/devices/bind'),
+        headers: _authHeaders(accessToken),
+        body: jsonEncode({'id': id, 'uuid': uuid}),
+      ),
+    );
+    _ensureSuccess(response);
   }
 
   static Future<List<ManagedDevice>> fetchDevices(

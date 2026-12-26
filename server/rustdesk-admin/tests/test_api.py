@@ -178,7 +178,7 @@ def main():
     check("client login", st == 200 and body["accessToken"] and body["user"]["username"] == "admin")
     ca.token = body["accessToken"]
     st, body = ca.req("GET", "/api/client/devices")
-    check("client admin sees all devices", st == 200 and len(body["items"]) == 1 and body["items"][0]["rustdeskId"] == "123456789" and body["items"][0]["online"])
+    check("client admin sees only own devices", st == 200 and body["items"] == [])
 
     st, body = ca.req("POST", "/api/client/login", {"username": "admin", "password": "wrong"})
     check("client login wrong password", st == 401 and body.get("message"))
@@ -199,7 +199,7 @@ def main():
     check("client device fields", body["items"][0]["name"] == "财务-小王" and body["items"][0]["platform"] == "Windows" and body["items"][0]["online"])
 
     st, body = ca.req("GET", "/api/client/devices")
-    check("admin sees new device too", st == 200 and len(body["items"]) == 2)
+    check("client admin also hides unowned devices", st == 200 and body["items"] == [])
 
     st, body = c2.req("GET", "/api/peers?current=1&pageSize=100&accessible=&status=1")
     check("legacy peers API unchanged", st == 200 and body["total"] == 2)
@@ -208,6 +208,94 @@ def main():
     check("client logout", st == 200)
     st, _ = cn.req("GET", "/api/client/devices")
     check("client token invalid after logout", st == 401)
+
+    # 邀请码注册
+    st, _ = Client(c.base).req("GET", "/api/admin/invites")
+    check("invites require auth", st == 401)
+    st, _ = c2.req("GET", "/api/admin/invites")
+    check("invites require admin", st == 403)
+    st, body = c.req("POST", "/api/admin/invites", {"max_uses": 1, "expires_days": 7})
+    check("admin creates invite", st == 200 and body.get("ok") and body["invite"]["active"] and len(body["invite"]["code"]) == 10)
+    invite1 = body["invite"]["code"]
+    st, body = c.req("GET", "/api/admin/invites")
+    check("admin invite listed", st == 200 and any(x["code"] == invite1 for x in body["invites"]))
+
+    ci = Client(c.base)
+    st, body = ci.req("POST", "/api/client/register", {
+        "inviteCode": "NOPE", "username": "invitee", "password": "pass1234",
+    })
+    check("invalid invite rejected", st == 400 and "邀请码" in body.get("message", ""))
+    st, body = ci.req("POST", "/api/client/register", {
+        "inviteCode": invite1, "username": "invitee", "password": "pass1234",
+        "displayName": "受邀用户",
+    })
+    check("invite registration logs in", st == 200 and body.get("accessToken") and body["user"]["username"] == "invitee" and not body["user"]["isAdmin"])
+    ci.token = body["accessToken"]
+    st, body = ci.req("GET", "/api/client/devices")
+    check("new registered user has no devices", st == 200 and body["items"] == [])
+    st, body = ci.req("POST", "/api/client/register", {
+        "inviteCode": invite1, "username": "invitee2", "password": "pass1234",
+    })
+    check("used-up invite rejected", st == 400 and "上限" in body.get("message", ""))
+
+    st, _ = c.req("POST", "/api/heartbeat", {
+        "id": "555666777", "uuid": "uuid-invitee", "ver": "7000000", "modified_at": 0,
+    }, token="")
+    st, body = ci.req("POST", "/api/client/devices/bind", {"id": "555666777", "uuid": "uuid-invitee"})
+    check("login user binds current device", st == 200 and body.get("ok") and body.get("owner") == "invitee")
+    st, body = ci.req("GET", "/api/client/devices")
+    check("auto-bound device appears in own list", st == 200 and [x["rustdeskId"] for x in body["items"]] == ["555666777"])
+    st, _ = ci.req("POST", "/api/client/devices/bind", {"id": "555666777"})
+    check("binding same device is idempotent", st == 200)
+
+    st, body = c.req("POST", "/api/admin/invites", {"max_uses": 5, "expires_days": 7})
+    invite2 = body["invite"]["code"]
+    cj = Client(c.base)
+    st, body = cj.req("POST", "/api/client/register", {
+        "inviteCode": invite2, "username": "other", "password": "pass1234",
+    })
+    check("second invite registration", st == 200 and body.get("accessToken"))
+    cj.token = body["accessToken"]
+    st, body = cj.req("POST", "/api/client/devices/bind", {"id": "555666777"})
+    check("cannot steal another account's device", st == 409 and "已绑定" in body.get("message", ""))
+    st, body = cj.req("GET", "/api/client/devices")
+    check("steal attempt leaves device list empty", st == 200 and body["items"] == [])
+    st, body = cj.req("POST", "/api/client/devices/bind", {"id": "777888999"})
+    check("binding a not-yet-heartbeat device claims it", st == 200 and body.get("owner") == "other")
+    st, body = cj.req("GET", "/api/client/devices")
+    check("newly claimed device is visible", st == 200 and [x["rustdeskId"] for x in body["items"]] == ["777888999"])
+    st, body = c.req("GET", "/api/admin/devices")
+    owners = {x["id"]: x.get("owner") for x in body["devices"]}
+    check("admin ledger shows both owners", st == 200 and owners.get("555666777") == "invitee" and owners.get("777888999") == "other")
+
+    st, body = c.req("POST", "/api/admin/invites", {"max_uses": 0, "expires_days": 0})
+    revoke_id, revoke_code = body["invite"]["id"], body["invite"]["code"]
+    st, body = c.req("PATCH", f"/api/admin/invites/{revoke_id}", {"revoked": True})
+    check("admin revokes invite", st == 200 and body["invite"]["status"] == "revoked")
+    cr = Client(c.base)
+    st, body = cr.req("POST", "/api/client/register", {
+        "inviteCode": revoke_code, "username": "revoked_user", "password": "pass1234",
+    })
+    check("revoked invite rejected", st == 400)
+
+    st, body = c.req("POST", "/api/admin/invites", {"max_uses": 5, "expires_days": 1})
+    expired_id, expired_code = body["invite"]["id"], body["invite"]["code"]
+    db.exec("UPDATE invites SET expires_at=? WHERE id=?", (mod.now_ts() - 1, expired_id))
+    st, body = cr.req("POST", "/api/client/register", {
+        "inviteCode": expired_code, "username": "expired_user", "password": "pass1234",
+    })
+    check("expired invite rejected", st == 400 and "过期" in body.get("message", ""))
+
+    st, body = c.req("POST", "/api/admin/invites", {"max_uses": 1, "expires_days": 7})
+    duplicate_code = body["invite"]["code"]
+    st, body = cr.req("POST", "/api/client/register", {
+        "inviteCode": duplicate_code, "username": "admin", "password": "pass1234",
+    })
+    check("duplicate username rejected", st == 409)
+    st, body = cr.req("POST", "/api/client/register", {
+        "inviteCode": duplicate_code, "username": "invitee3", "password": "pass1234",
+    })
+    check("failed registration does not consume invite", st == 200 and body.get("accessToken"))
 
     # 审计
     st, body = c.req("GET", "/api/admin/audit?limit=50")
@@ -219,6 +307,7 @@ def main():
     check("index served", st == 200 and "RustDesk" in text)
     st, text = c.req("GET", "/app.js", raw=True)
     check("app.js served", st == 200 and "loadDevices" in text)
+    check("invite admin UI present", "loadInvites" in text)
 
     # 瑞星 logout 后 token 失效
     st, _ = c.req("POST", "/api/logout", {})

@@ -20,6 +20,7 @@ const NAV = [
   ['strategies', '集中配置'],
   ['audit', '审计日志'],
   ['users', '账号管理'],
+  ['invites', '邀请码'],
   ['books', '共享地址簿'],
 ];
 
@@ -33,6 +34,8 @@ const ACTION_LABELS = {
   group_create: '新建分组', group_update: '修改分组', group_delete: '删除分组',
   strategy_create: '新建配置策略', strategy_update: '修改配置策略', strategy_delete: '删除配置策略',
   user_create: '新建账号', user_update: '修改账号', user_disable: '禁用账号',
+  client_register: '客户端邀请注册', client_device_bind: '客户端绑定设备',
+  invite_create: '新建邀请码', invite_update: '修改邀请码',
   ab_peer_add: '地址簿添加设备', ab_peer_update: '地址簿修改设备', ab_peer_delete: '地址簿删除设备',
   audit_note: '会话备注',
 };
@@ -170,6 +173,7 @@ async function switchTab(tab) {
     else if (tab === 'strategies') await loadStrategies();
     else if (tab === 'audit') await loadAudit();
     else if (tab === 'users') await loadUsers();
+    else if (tab === 'invites') await loadInvites();
     else if (tab === 'books') await loadBooks();
   } catch (e) {
     if (S.token) main.innerHTML = `<div class="card"><div class="empty">加载失败：${esc(e.message || e)}</div></div>`;
@@ -443,10 +447,10 @@ async function loadUsers() {
         <button class="btn small" data-user-admin="${u.id}">${u.is_admin ? '取消管理员' : '设为管理员'}</button>
       </td></tr>`).join('');
   $('#main').innerHTML = `
-    <div class="pagehead"><h2>账号管理</h2><span class="note">这些账号用于 RustDesk 客户端「账户」登录（地址簿）和本管理台</span><span class="grow"></span>
+    <div class="pagehead"><h2>账号管理</h2><span class="note">普通员工推荐在「邀请码」页生成邀请码，让他们在客户端自行注册；这里可直接创建管理员或补充账号</span><span class="grow"></span>
       <button class="btn primary" id="new-user">＋ 新建账号</button></div>
     <div class="card">${rows ? `<table><thead><tr><th>ID</th><th>用户名</th><th>显示名</th><th>创建时间</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty">还没有账号</div>'}</div>
-    <div class="hint">客户端登录：RustDesk → 设置 → 账户 → 登录，输入这里的用户名和密码。注意：客户端「账户登录」目前只有配了 API 服务器（默认 http://<ID服务器>:21114）且在线时可用。</div>`;
+    <div class="hint">客户端登录：新客户端登录页输入这里的用户名和密码，或让员工使用邀请码自助注册。</div>`;
   $('#new-user').addEventListener('click', () => {
     openModal('新建账号', `
       <label class="fld"><span>用户名</span><input type="text" id="nu-name" autocomplete="off"></label>
@@ -483,6 +487,60 @@ async function loadUsers() {
     if (u.username === S.user.name) { toast('不能取消自己的管理员', true); return; }
     try { await api('/api/admin/users/' + id, { method: 'PATCH', body: { is_admin: !u.is_admin } }); toast('已更新'); await switchTab('users'); }
     catch (e) { toast(e.message, true); }
+  }));
+}
+
+/* ------------------------------ 邀请码 ------------------------------ */
+async function loadInvites() {
+  const d = await api('/api/admin/invites');
+  const invites = d.invites || [];
+  const statusText = { active: '可用', revoked: '已撤销', expired: '已过期', exhausted: '已用完' };
+  const rows = invites.map(x => `<tr>
+      <td><code>${esc(x.code)}</code>
+        <button class="btn small" data-invite-copy="${esc(x.code)}">复制</button></td>
+      <td>${x.used_count} / ${x.max_uses ? x.max_uses : '不限'}</td>
+      <td>${x.expires_at ? esc(fmtTime(x.expires_at)) : '不限'}</td>
+      <td>${esc(x.created_by || '')}</td>
+      <td class="small muted">${esc(fmtTime(x.created_at))}</td>
+      <td><span class="badge ${x.active ? 'blue' : ''}">${statusText[x.status] || esc(x.status)}</span></td>
+      <td>
+        ${x.revoked ? '' : `<button class="btn small" data-invite-revoke="${x.id}">撤销</button>`}
+      </td></tr>`).join('');
+  $('#main').innerHTML = `
+    <div class="pagehead"><h2>邀请码</h2><span class="note">员工在客户端用邀请码自行注册账号；邀请码可设置有效期和使用次数</span><span class="grow"></span>
+      <button class="btn primary" id="new-invite">＋ 新建邀请码</button></div>
+    <div class="card">${rows ? `<div class="tablewrap"><table><thead><tr><th>邀请码</th><th>已使用 / 上限</th><th>过期时间</th><th>创建人</th><th>创建时间</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">还没有邀请码</div>'}</div>
+    <div class="hint">员工在客户端「邀请码注册」页面输入这里生成的邀请码，自行设置用户名和密码。普通用户只能看到归属自己的设备。撤销后的邀请码不能继续注册。</div>`;
+  $('#new-invite').addEventListener('click', () => {
+    openModal('新建邀请码', `
+      <label class="fld"><span>最大使用次数（0 = 不限）</span><input type="number" min="0" id="ni-max" value="10"></label>
+      <label class="fld"><span>有效期天数（0 = 永不过期）</span><input type="number" min="0" id="ni-days" value="7"></label>`, async (w) => {
+      const maxUses = Number($('#ni-max', w).value || 0);
+      const expiresDays = Number($('#ni-days', w).value || 0);
+      if (!Number.isInteger(maxUses) || maxUses < 0) throw new Error('最大使用次数必须是非负整数');
+      if (!Number.isInteger(expiresDays) || expiresDays < 0) throw new Error('有效期天数必须是非负整数');
+      const res = await api('/api/admin/invites', {
+        method: 'POST', body: { max_uses: maxUses, expires_days: expiresDays },
+      });
+      toast('邀请码已创建：' + res.invite.code);
+      await switchTab('invites');
+    }, '创建');
+  });
+  $$('[data-invite-copy]').forEach(b => b.addEventListener('click', async () => {
+    const code = b.dataset.inviteCopy;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(code);
+      else prompt('邀请码', code);
+      toast('邀请码已复制');
+    } catch (e) { prompt('邀请码', code); }
+  }));
+  $$('[data-invite-revoke]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('确定撤销这个邀请码吗？撤销后将不能再用于注册。')) return;
+    try {
+      await api('/api/admin/invites/' + b.dataset.inviteRevoke, { method: 'PATCH', body: { revoked: true } });
+      toast('邀请码已撤销');
+      await switchTab('invites');
+    } catch (e) { toast(e.message || String(e), true); }
   }));
 }
 

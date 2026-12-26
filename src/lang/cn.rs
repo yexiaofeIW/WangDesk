@@ -865,5 +865,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Server response is invalid", "服务器返回内容无效"),
         ("Unable to reach the server", "无法连接服务器"),
         ("Connect to server first", "请先连接服务器"),
+        ("Register account", "注册账号"),
+        ("Invite code", "邀请码"),
+        ("Invite code is required", "请输入邀请码"),
+        ("Confirm password", "确认密码"),
+        ("Passwords do not match", "两次输入的密码不一致"),
+        ("Register", "注册"),
+        ("Registering...", "正在注册..."),
+        ("Back to login", "返回登录"),
     ].iter().cloned().collect();
 }

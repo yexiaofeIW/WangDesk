@@ -34,6 +34,7 @@ PBKDF2_ROUNDS = 120_000
 SHARED_BOOK_GUID = "shared-company"
 SHARED_BOOK_NAME = "公司共享地址簿"
 MAX_BODY = 2 * 1024 * 1024
+INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 # 集中下发的可选配置（客户端 1.5.5 接受的常见选项，来自 libs/base/src/config/keys.rs）
 COMMON_OPTIONS = [
@@ -77,6 +78,10 @@ def make_personal_guid(user_id: int) -> str:
     return f"p-{user_id}"
 
 
+def make_invite_code(length: int = 10) -> str:
+    return "".join(secrets.choice(INVITE_ALPHABET) for _ in range(length))
+
+
 def platform_from_os(os_str: str) -> str:
     os_str = (os_str or "").strip()
     first = os_str.split(" / ")[0].strip()
@@ -109,6 +114,16 @@ CREATE TABLE IF NOT EXISTS tokens (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
     created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL DEFAULT 0,
+    max_uses INTEGER NOT NULL DEFAULT 0,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    revoked INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS device_groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -273,6 +288,71 @@ class Database:
             "SELECT u.* FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token=? AND u.disabled=0",
             (token,),
         )
+
+    # ----- invites -----
+    def invite_view(self, row, now=None):
+        item = dict(row)
+        now = now_ts() if now is None else now
+        expires_at = int(item.get("expires_at") or 0)
+        max_uses = int(item.get("max_uses") or 0)
+        used_count = int(item.get("used_count") or 0)
+        if item.get("revoked"):
+            status = "revoked"
+        elif expires_at and expires_at <= now:
+            status = "expired"
+        elif max_uses and used_count >= max_uses:
+            status = "exhausted"
+        else:
+            status = "active"
+        item["expires_at"] = expires_at
+        item["max_uses"] = max_uses
+        item["used_count"] = used_count
+        item["status"] = status
+        item["active"] = status == "active"
+        return item
+
+    def create_invite(self, max_uses: int, expires_days: int, created_by: str):
+        now = now_ts()
+        expires_at = now + expires_days * 86400 if expires_days else 0
+        with self.lock:
+            for _ in range(20):
+                code = make_invite_code()
+                if self.one("SELECT id FROM invites WHERE code=?", (code,)):
+                    continue
+                cur = self.conn.execute(
+                    "INSERT INTO invites(code,created_at,expires_at,max_uses,used_count,created_by) "
+                    "VALUES(?,?,?,?,0,?)",
+                    (code, now, expires_at, max_uses, created_by),
+                )
+                self.conn.commit()
+                return self.one("SELECT * FROM invites WHERE id=?", (cur.lastrowid,))
+        raise RuntimeError("unable to generate a unique invite code")
+
+    def register_with_invite(self, invite_code: str, username: str, password: str,
+                             display_name: str = "") -> int:
+        now = now_ts()
+        with self.lock:
+            inv = self.one("SELECT * FROM invites WHERE code=?", (invite_code,))
+            if not inv or inv.get("revoked"):
+                raise ValueError("邀请码无效或已失效")
+            if inv.get("expires_at") and int(inv["expires_at"]) <= now:
+                raise ValueError("邀请码已过期")
+            if inv.get("max_uses") and int(inv["used_count"]) >= int(inv["max_uses"]):
+                raise ValueError("邀请码使用次数已达上限")
+            if self.one("SELECT id FROM users WHERE username=?", (username,)):
+                raise sqlite3.IntegrityError("username exists")
+            uid = self.create_user(username, password, display_name, False)
+            cur = self.conn.execute(
+                "UPDATE invites SET used_count=used_count+1 WHERE id=? "
+                "AND revoked=0 AND (expires_at=0 OR expires_at>?) "
+                "AND (max_uses=0 OR used_count<max_uses)",
+                (inv["id"], now),
+            )
+            if cur.rowcount != 1:
+                self.conn.rollback()
+                raise ValueError("邀请码已失效")
+            self.conn.commit()
+            return uid
 
     # ----- devices -----
     def device_view(self, d: dict, groups_by_id=None) -> dict:
@@ -482,8 +562,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client/login" and method == "POST":
             self.client_login()
             return True
+        if path == "/api/client/register" and method == "POST":
+            self.client_register()
+            return True
         if path == "/api/client/devices" and method == "GET":
             self.client_devices()
+            return True
+        if path == "/api/client/devices/bind" and method == "POST":
+            self.client_bind_device()
             return True
         if path == "/api/client/logout" and method == "POST":
             self.client_logout()
@@ -590,6 +676,18 @@ class Handler(BaseHTTPRequestHandler):
         if m and method == "DELETE":
             self.admin_user_delete(int(m.group(1)))
             return True
+        if path == "/api/admin/invites":
+            if method == "GET":
+                self.admin_invites_list()
+            elif method == "POST":
+                self.admin_invite_create()
+            else:
+                return False
+            return True
+        m = re.fullmatch(r"/api/admin/invites/(\d+)", path)
+        if m and method in ("PATCH", "PUT"):
+            self.admin_invite_patch(int(m.group(1)))
+            return True
         if path == "/api/admin/addressbooks" and method == "GET":
             self.admin_books_list()
             return True
@@ -667,17 +765,60 @@ class Handler(BaseHTTPRequestHandler):
             },
         })
 
+    def client_register(self):
+        data = self.read_json()
+        if not isinstance(data, dict):
+            self.json(400, {"message": "invalid json"})
+            return
+        invite_code = str(data.get("inviteCode") or data.get("invite_code") or "").strip().upper()
+        username = str(data.get("username") or "").strip()
+        password = str(data.get("password") or "")
+        display_name = str(
+            data.get("displayName") or data.get("display_name") or username
+        ).strip()
+        if not invite_code:
+            self.json(400, {"message": "邀请码不能为空"})
+            return
+        if not username or len(username) > 64 or any(ch.isspace() for ch in username):
+            self.json(400, {"message": "用户名不能为空或包含空格，长度不能超过 64 位"})
+            return
+        if len(password) < 6 or len(password) > 256:
+            self.json(400, {"message": "密码长度需为 6-256 位"})
+            return
+        if len(display_name) > 64:
+            self.json(400, {"message": "显示名称不能超过 64 位"})
+            return
+        try:
+            uid = self.db.register_with_invite(
+                invite_code, username, password, display_name or username
+            )
+        except sqlite3.IntegrityError:
+            self.json(409, {"message": "用户名已存在"})
+            return
+        except ValueError as error:
+            self.json(400, {"message": str(error)})
+            return
+        row = self.db.one("SELECT * FROM users WHERE id=?", (uid,))
+        token = self.db.create_token(uid)
+        self.db.audit(username, "client_register", "account", "邀请码注册成功", self.client_address[0])
+        self.json(200, {
+            "accessToken": token,
+            "user": {
+                "id": str(row["id"]),
+                "username": row["username"],
+                "displayName": row["display_name"] or row["username"],
+                "isAdmin": bool(row["is_admin"]),
+            },
+        })
+
     def client_devices(self):
         u = self.require_user()
         if not u:
             return
-        if u["is_admin"]:
-            rows = self.db.q("SELECT * FROM devices ORDER BY last_seen DESC")
-        else:
-            rows = self.db.q(
-                "SELECT * FROM devices WHERE owner=? ORDER BY last_seen DESC",
-                (u["username"],),
-            )
+        rows = self.db.q(
+            "SELECT * FROM devices WHERE owner=? ORDER BY last_seen DESC",
+            (u["username"],),
+        )
         now = now_ts()
         items = []
         for d in rows:
@@ -693,6 +834,54 @@ class Handler(BaseHTTPRequestHandler):
                 "department": d.get("department") or "",
             })
         self.json(200, {"items": items})
+
+    def client_bind_device(self):
+        u = self.require_user()
+        if not u:
+            return
+        data = self.read_json()
+        if not isinstance(data, dict):
+            self.json(400, {"message": "invalid json"})
+            return
+        did = str(data.get("id") or "").strip()
+        if not did:
+            self.json(400, {"message": "设备 ID 不能为空"})
+            return
+        if len(did) > 128:
+            self.json(400, {"message": "设备 ID 无效"})
+            return
+        ip = self.client_address[0]
+        self.reconcile_device_uuid(did, str(data.get("uuid") or "").strip(), ip)
+        dev = self.db.one("SELECT * FROM devices WHERE id=?", (did,))
+        if dev:
+            owner = str(dev.get("owner") or "").strip()
+            if owner and owner != u["username"]:
+                self.json(409, {"message": "该设备已绑定到其他账号，请联系管理员"})
+                return
+            if not owner:
+                self.db.exec("UPDATE devices SET owner=? WHERE id=?", (u["username"], did))
+                self.db.audit(u["username"], "client_device_bind", "device", did, ip)
+            self.json(200, {"ok": True, "id": did, "owner": u["username"]})
+            return
+        now = now_ts()
+        try:
+            self.db.exec(
+                "INSERT INTO devices(id,uuid,first_seen,last_seen,last_ip,owner) "
+                "VALUES(?,?,?,?,?,?)",
+                (did, str(data.get("uuid") or "").strip(), now, now, ip, u["username"]),
+            )
+            self.db.audit(u["username"], "client_device_bind", "device", did, ip)
+        except sqlite3.IntegrityError:
+            # Another heartbeat may have inserted the device at the same time.
+            again = self.db.one("SELECT * FROM devices WHERE id=?", (did,))
+            owner = str((again or {}).get("owner") or "").strip()
+            if owner and owner != u["username"]:
+                self.json(409, {"message": "该设备已绑定到其他账号，请联系管理员"})
+                return
+            if again and not owner:
+                self.db.exec("UPDATE devices SET owner=? WHERE id=?", (u["username"], did))
+                self.db.audit(u["username"], "client_device_bind", "device", did, ip)
+        self.json(200, {"ok": True, "id": did, "owner": u["username"]})
 
     def client_logout(self):
         token = self.bearer()
@@ -1472,6 +1661,68 @@ class Handler(BaseHTTPRequestHandler):
         self.db.exec("DELETE FROM tokens WHERE user_id=?", (uid,))
         self.db.audit(u["username"], "user_disable", target["username"], "", self.client_address[0])
         self.json(200, {"ok": True})
+
+    # ---- invites ----
+    def admin_invites_list(self):
+        if not self.require_admin():
+            return
+        rows = self.db.q("SELECT * FROM invites ORDER BY id DESC")
+        now = now_ts()
+        self.json(200, {"invites": [self.db.invite_view(row, now) for row in rows]})
+
+    def admin_invite_create(self):
+        u = self.require_admin()
+        if not u:
+            return
+        data = self.read_json()
+        if data is None:
+            data = {}
+        if not isinstance(data, dict):
+            return self.json(400, {"error": "invalid json"})
+        try:
+            max_uses = int(data.get("max_uses", 0) or 0)
+            expires_days = int(data.get("expires_days", 7) or 0)
+        except (TypeError, ValueError):
+            return self.json(400, {"error": "无效的邀请码设置"})
+        if max_uses < 0 or max_uses > 100000:
+            return self.json(400, {"error": "最大使用次数必须为 0-100000"})
+        if expires_days < 0 or expires_days > 3650:
+            return self.json(400, {"error": "有效天数必须为 0-3650"})
+        inv = self.db.create_invite(max_uses, expires_days, u["username"])
+        self.db.audit(
+            u["username"],
+            "invite_create",
+            inv["code"],
+            f"max_uses={max_uses}, expires_days={expires_days}",
+            self.client_address[0],
+        )
+        self.json(200, {"ok": True, "invite": self.db.invite_view(inv)})
+
+    def admin_invite_patch(self, invite_id: int):
+        u = self.require_admin()
+        if not u:
+            return
+        inv = self.db.one("SELECT * FROM invites WHERE id=?", (invite_id,))
+        if not inv:
+            return self.json(404, {"error": "invite not found"})
+        data = self.read_json()
+        if not isinstance(data, dict):
+            return self.json(400, {"error": "invalid json"})
+        if "revoked" in data:
+            self.db.exec(
+                "UPDATE invites SET revoked=? WHERE id=?",
+                (1 if data["revoked"] else 0, invite_id),
+            )
+            self.db.audit(
+                u["username"],
+                "invite_update",
+                inv["code"],
+                "revoked" if data["revoked"] else "enabled",
+                self.client_address[0],
+            )
+        self.json(200, {"ok": True, "invite": self.db.invite_view(
+            self.db.one("SELECT * FROM invites WHERE id=?", (invite_id,))
+        )})
 
     def admin_books_list(self):
         if not self.require_admin():
