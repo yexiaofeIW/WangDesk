@@ -37,6 +37,7 @@ SHARED_BOOK_GUID = "shared-company"
 SHARED_BOOK_NAME = "公司共享地址簿"
 MAX_BODY = 2 * 1024 * 1024
 MAX_CLIENT_PACKAGE = 256 * 1024 * 1024
+CLIENT_PLATFORMS = ("windows", "macos")
 INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 # 集中下发的可选配置（客户端 1.5.5 接受的常见选项，来自 libs/base/src/config/keys.rs）
@@ -196,8 +197,8 @@ CREATE TABLE IF NOT EXISTS ab_tags (
     color INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (book_guid, name)
 );
-CREATE TABLE IF NOT EXISTS client_package (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
+CREATE TABLE IF NOT EXISTS client_packages (
+    platform TEXT PRIMARY KEY,
     filename TEXT NOT NULL,
     stored_name TEXT NOT NULL,
     version TEXT NOT NULL DEFAULT '',
@@ -221,8 +222,29 @@ class Database:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA foreign_keys=ON")
             self.conn.executescript(SCHEMA)
+            self._migrate_client_packages()
             self.conn.commit()
         self.ensure_system_records()
+
+    def _migrate_client_packages(self):
+        old = self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='client_package'"
+        ).fetchone()
+        if not old:
+            return
+        row = self.conn.execute(
+            "SELECT * FROM client_package WHERE id=1"
+        ).fetchone()
+        if row:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO client_packages"
+                "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
+                ("windows", row["filename"], row["stored_name"], row["version"],
+                 row["build_date"], row["size"], row["sha256"], row["uploaded_at"],
+                 row["uploaded_by"]),
+            )
+        self.conn.execute("DROP TABLE client_package")
 
     def q(self, sql: str, args=()):
         with self.lock:
@@ -526,7 +548,17 @@ class Handler(BaseHTTPRequestHandler):
             qs = parse_qs(parsed.query)
             if path == "/download/client":
                 if method == "GET":
-                    self.download_client_package()
+                    self.download_client_package("windows")
+                else:
+                    self.json(405, {"error": "method not allowed"})
+                return
+            if path.startswith("/download/client/"):
+                platform = path.rsplit("/", 1)[-1].lower()
+                if platform not in CLIENT_PLATFORMS:
+                    self.json(404, {"error": "client platform not found"})
+                    return
+                if method == "GET":
+                    self.download_client_package(platform)
                 else:
                     self.json(405, {"error": "method not allowed"})
                 return
@@ -732,6 +764,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.admin_client_package_upload()
             else:
                 return False
+            return True
+        if path == "/api/admin/client-packages" and method == "GET":
+            self.admin_client_packages_get()
+            return True
+        m = re.fullmatch(r"/api/admin/client-packages/(windows|macos)", path)
+        if m and method == "POST":
+            self.admin_client_package_upload(m.group(1))
             return True
         if path == "/api/admin/options" and method in ("GET",):
             return True
@@ -998,6 +1037,7 @@ class Handler(BaseHTTPRequestHandler):
         self.empty(200)
 
     def api_current_user(self):
+        self.read_json()
         u = self.require_user()
         if u:
             self.json(200, self.db.user_public(u))
@@ -1670,14 +1710,16 @@ class Handler(BaseHTTPRequestHandler):
             rows = self.db.q("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))
         self.json(200, {"audit": rows})
 
-    # ---- users ----
-    def _client_package_row(self):
-        return self.db.one("SELECT * FROM client_package WHERE id=1")
+    # ---- client packages ----
+    def _client_package_row(self, platform: str = "windows"):
+        return self.db.one("SELECT * FROM client_packages WHERE platform=?", (platform,))
 
     def _client_package_view(self, row):
         if not row:
             return None
+        platform = row["platform"]
         return {
+            "platform": platform,
             "filename": row["filename"],
             "version": row["version"],
             "buildDate": row["build_date"],
@@ -1685,18 +1727,32 @@ class Handler(BaseHTTPRequestHandler):
             "sha256": row["sha256"],
             "uploadedAt": row["uploaded_at"],
             "uploadedBy": row["uploaded_by"],
-            "downloadPath": "/download/client",
+            "downloadPath": "/download/client" if platform == "windows"
+                else "/download/client/" + platform,
         }
+
+    def _client_package_payload(self):
+        return {"packages": {
+            p: self._client_package_view(self._client_package_row(p))
+            for p in CLIENT_PLATFORMS
+        }}
 
     def admin_client_package_get(self):
         if not self.require_admin():
             return
         self.json(200, {"package": self._client_package_view(self._client_package_row())})
 
-    def admin_client_package_upload(self):
+    def admin_client_packages_get(self):
+        if not self.require_admin():
+            return
+        self.json(200, self._client_package_payload())
+
+    def admin_client_package_upload(self, platform: str = "windows"):
         u = self.require_admin()
         if not u:
             return
+        if platform not in CLIENT_PLATFORMS:
+            return self.json(404, {"error": "client platform not found"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -1708,25 +1764,29 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(n)
         if len(body) != n:
             return self.json(400, {"error": "上传内容不完整"})
-        try:
-            with zipfile.ZipFile(io.BytesIO(body)) as zf:
-                names = [name.rsplit("/", 1)[-1].lower() for name in zf.namelist()]
-        except zipfile.BadZipFile:
-            return self.json(400, {"error": "请上传有效的 zip 文件"})
-        if "rustdesk.exe" not in names:
-            return self.json(400, {"error": "压缩包里没有找到 rustdesk.exe"})
+        if platform == "windows":
+            try:
+                with zipfile.ZipFile(io.BytesIO(body)) as zf:
+                    names = [name.rsplit("/", 1)[-1].lower() for name in zf.namelist()]
+            except zipfile.BadZipFile:
+                return self.json(400, {"error": "请上传有效的 zip 文件"})
+            if "rustdesk.exe" not in names:
+                return self.json(400, {"error": "压缩包里没有找到 rustdesk.exe"})
 
-        filename = unquote(self.headers.get("X-Package-Filename") or "rustdesk-windows.zip")
+        default_name = "rustdesk-windows.zip" if platform == "windows" else "rustdesk-macos.dmg"
+        filename = unquote(self.headers.get("X-Package-Filename") or default_name)
         filename = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()[:200]
         if not filename:
-            filename = "rustdesk-windows.zip"
-        if not filename.lower().endswith(".zip"):
+            filename = default_name
+        if platform == "windows" and not filename.lower().endswith(".zip"):
             filename += ".zip"
+        if platform == "macos" and not filename.lower().endswith(".dmg"):
+            return self.json(400, {"error": "请上传 macOS 客户端 .dmg 文件"})
         version = unquote(self.headers.get("X-Package-Version") or "").strip()[:64]
         build_date = unquote(self.headers.get("X-Package-Build-Date") or "").strip()[:32]
 
         self.server.download_dir.mkdir(parents=True, exist_ok=True)
-        stored_name = "rustdesk-windows.zip"
+        stored_name = default_name
         target = self.server.download_dir / stored_name
         tmp = target.with_name(stored_name + ".uploading")
         try:
@@ -1745,21 +1805,23 @@ class Handler(BaseHTTPRequestHandler):
         digest = hashlib.sha256(body).hexdigest()
         uploaded_at = now_ts()
         self.db.exec(
-            "INSERT OR REPLACE INTO client_package"
-            "(id,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
-            "VALUES(1,?,?,?,?,?,?,?,?)",
-            (filename, stored_name, version, build_date, n, digest, uploaded_at, u["username"]),
+            "INSERT OR REPLACE INTO client_packages"
+            "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (platform, filename, stored_name, version, build_date, n, digest,
+             uploaded_at, u["username"]),
         )
         self.db.audit(
             u["username"], "client_package_upload", filename,
-            "%s · %d bytes" % (version or "-", n), self.client_address[0],
+            "%s · %s · %d bytes" % (platform, version or "-", n), self.client_address[0],
         )
-        self.json(200, {"package": self._client_package_view(self._client_package_row())})
+        self.json(200, {"package": self._client_package_view(self._client_package_row(platform))})
 
-    def download_client_package(self):
-        row = self._client_package_row()
+    def download_client_package(self, platform: str = "windows"):
+        row = self._client_package_row(platform)
         if not row:
-            return self.json(404, {"error": "客户端安装包尚未上传"})
+            label = "macOS" if platform == "macos" else "Windows"
+            return self.json(404, {"error": label + " 客户端安装包尚未上传"})
         target = self.server.download_dir / row["stored_name"]
         if not target.is_file():
             return self.json(404, {"error": "客户端安装包文件不存在"})
@@ -1768,13 +1830,15 @@ class Handler(BaseHTTPRequestHandler):
             fh = target.open("rb")
         except OSError:
             return self.json(404, {"error": "客户端安装包文件不存在"})
-        ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", row["filename"]) or "rustdesk-windows.zip"
+        ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", row["filename"]) or "rustdesk-client"
         disposition = (
             'attachment; filename="%s"; filename*=UTF-8\'\'%s'
             % (ascii_name, quote(row["filename"]))
         )
         self.send_response(200)
-        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Type",
+                         "application/x-apple-diskimage" if platform == "macos"
+                         else "application/zip")
         self.send_header("Content-Length", str(size))
         self.send_header("Content-Disposition", disposition)
         self.send_header("Cache-Control", "no-store")

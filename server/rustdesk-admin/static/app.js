@@ -571,78 +571,91 @@ async function loadBooks() {
 
 /* ------------------------------ 客户端下载 ------------------------------ */
 async function loadClientDownload() {
-  const d = await api('/api/admin/client-package');
-  const pkg = d.package;
-  const link = location.origin + '/download/client';
-  const packageInfo = pkg
-    ? `<div class="tablewrap"><table><thead><tr><th>文件名</th><th>版本</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th></tr></thead>
-      <tbody><tr><td>${esc(pkg.filename)}</td><td>${esc(pkg.version || '—')}</td><td>${esc(pkg.buildDate || '—')}</td><td>${(pkg.size / 1024 / 1024).toFixed(2)} MB</td><td>${fmtTime(pkg.uploadedAt)}</td><td>${esc(pkg.uploadedBy || '—')}</td></tr></tbody></table></div>
-      <div class="small muted" style="margin-top:8px">SHA-256：<span class="mono" style="word-break:break-all">${esc(pkg.sha256)}</span></div>`
-    : '<div class="empty">还没有上传客户端安装包。</div>';
-  $('#main').innerHTML = `
-    <div class="pagehead"><h2>客户端下载</h2><span class="note">管理员上传或替换最新 Windows 客户端；员工可通过公开链接下载</span></div>
-    <div class="card">
+  const d = await api('/api/admin/client-packages');
+  const packages = d.packages || {};
+  const platforms = [
+    { key: 'windows', label: 'Windows 客户端', note: 'Windows x64 · zip', ext: '.zip', accept: '.zip,application/zip', content: 'application/zip', link: '/download/client' },
+    { key: 'macos', label: 'macOS 客户端', note: 'Apple Silicon（arm64）· DMG', ext: '.dmg', accept: '.dmg,application/x-apple-diskimage', content: 'application/x-apple-diskimage', link: '/download/client/macos' },
+  ];
+  const cards = platforms.map(p => {
+    const pkg = packages[p.key];
+    const link = location.origin + p.link;
+    const packageInfo = pkg
+      ? `<div class="tablewrap"><table><thead><tr><th>文件名</th><th>版本</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th></tr></thead>
+        <tbody><tr><td>${esc(pkg.filename)}</td><td>${esc(pkg.version || '—')}</td><td>${esc(pkg.buildDate || '—')}</td><td>${(pkg.size / 1024 / 1024).toFixed(2)} MB</td><td>${fmtTime(pkg.uploadedAt)}</td><td>${esc(pkg.uploadedBy || '—')}</td></tr></tbody></table></div>
+        <div class="small muted" style="margin-top:8px">SHA-256：<span class="mono" style="word-break:break-all">${esc(pkg.sha256)}</span></div>`
+      : `<div class="empty">尚未上传 ${esc(p.label)}安装包。</div>`;
+    const downloadButton = pkg
+      ? `<a class="btn primary" href="${esc(p.link)}" target="_blank" rel="noopener">下载最新 ${esc(p.label)}</a>`
+      : `<span class="btn" style="opacity:.45">尚未发布</span>`;
+    return `<div class="card" id="client-package-${p.key}">
+      <div class="pagehead" style="margin-bottom:6px"><h2>${esc(p.label)}</h2><span class="note">${esc(p.note)}</span></div>
       <h3 style="font-size:15px;margin-bottom:10px">当前下载文件</h3>
       ${packageInfo}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px">
-        <a class="btn primary" href="/download/client" target="_blank" rel="noopener">下载最新 Windows 客户端</a>
-        <button class="btn" id="copy-client-url">复制公开下载链接</button>
+        ${downloadButton}
+        <button class="btn" id="cp-${p.key}-copy-url" data-copy-client-url="${esc(link)}">复制公开下载链接</button>
       </div>
       <label class="fld" style="margin-top:14px"><span>公开下载链接（无需管理员登录）</span>
-        <input type="text" id="client-download-url" readonly value="${esc(link)}">
+        <input type="text" id="cp-${p.key}-url" readonly value="${esc(link)}">
       </label>
-    </div>
-    <div class="card">
-      <h3 style="font-size:15px;margin-bottom:10px">上传 / 替换 Windows 客户端</h3>
-      <label class="fld"><span>版本号（选填）</span><input type="text" id="cp-version" value="${esc(pkg ? pkg.version : '')}" placeholder="例如 1.5.5"></label>
-      <label class="fld"><span>构建日期（选填）</span><input type="text" id="cp-build-date" value="${esc(pkg ? pkg.buildDate : '')}" placeholder="例如 2026-12-27"></label>
-      <label class="fld"><span>Windows 客户端 zip（最大 256 MB）</span><input type="file" id="cp-file" accept=".zip,application/zip"></label>
-      <button class="btn primary" id="cp-upload">上传并替换</button>
-    </div>
-    <div class="hint">上传后，上面的公开下载链接始终指向最新压缩包。这里只发布客户端安装包，不要上传服务端部署包、数据库或密钥。</div>`;
-  $('#copy-client-url').addEventListener('click', async () => {
+      <h3 style="font-size:15px;margin:16px 0 10px">上传 / 替换 ${esc(p.label)}</h3>
+      <label class="fld"><span>版本号（选填）</span><input type="text" id="cp-${p.key}-version" value="${esc(pkg ? pkg.version : '')}" placeholder="例如 1.5.5"></label>
+      <label class="fld"><span>构建日期（选填）</span><input type="text" id="cp-${p.key}-build-date" value="${esc(pkg ? pkg.buildDate : '')}" placeholder="例如 2026-12-27"></label>
+      <label class="fld"><span>${esc(p.label)} ${esc(p.ext)} 文件（最大 256 MB）</span><input type="file" id="cp-${p.key}-file" accept="${esc(p.accept)}"></label>
+      <button class="btn primary" id="cp-${p.key}-upload">上传并替换</button>
+    </div>`;
+  }).join('');
+  $('#main').innerHTML = `
+    <div class="pagehead"><h2>客户端下载</h2><span class="note">管理员上传或替换 Windows / macOS 客户端；员工可通过公开链接下载</span></div>
+    ${cards}
+    <div class="hint">上传后，对应平台的公开链接始终指向最新安装包。这里只发布客户端安装包，不要上传服务端部署包、数据库或密钥。</div>`;
+  $$('[data-copy-client-url]').forEach(btn => btn.addEventListener('click', async () => {
+    const link = btn.dataset.copyClientUrl;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(link);
       else prompt('公开下载链接', link);
       toast('下载链接已复制');
     } catch (e) { prompt('公开下载链接', link); }
-  });
-  $('#cp-upload').addEventListener('click', async () => {
-    const file = $('#cp-file').files[0];
-    if (!file) { toast('请选择 Windows 客户端 zip 文件', true); return; }
-    if (!file.name.toLowerCase().endsWith('.zip')) { toast('请选择 .zip 文件', true); return; }
-    if (file.size > 256 * 1024 * 1024) { toast('文件不能超过 256 MB', true); return; }
-    const btn = $('#cp-upload');
-    btn.disabled = true;
-    btn.textContent = '上传中…';
-    try {
-      const buf = await file.arrayBuffer();
-      const r = await fetch('/api/admin/client-package', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + S.token,
-          'Content-Type': 'application/zip',
-          'X-Package-Filename': encodeURIComponent(file.name),
-          'X-Package-Version': encodeURIComponent($('#cp-version').value.trim()),
-          'X-Package-Build-Date': encodeURIComponent($('#cp-build-date').value.trim()),
-        },
-        body: buf,
-      });
-      let data = null;
-      try { data = await r.json(); } catch (e) {}
-      if (r.status === 401) {
-        clearLogin();
-        renderLogin();
-        throw new Error('登录已过期，请重新登录');
+  }));
+  platforms.forEach(p => {
+    const uploadBtn = $(`#cp-${p.key}-upload`);
+    uploadBtn.addEventListener('click', async () => {
+      const file = $(`#cp-${p.key}-file`).files[0];
+      if (!file) { toast(`请选择 ${p.label}${p.ext} 文件`, true); return; }
+      if (!file.name.toLowerCase().endsWith(p.ext)) { toast(`请选择 ${p.ext} 文件`, true); return; }
+      if (file.size > 256 * 1024 * 1024) { toast('文件不能超过 256 MB', true); return; }
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = '上传中…';
+      try {
+        const buf = await file.arrayBuffer();
+        const r = await fetch(`/api/admin/client-packages/${p.key}`, {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + S.token,
+            'Content-Type': p.content,
+            'X-Package-Filename': encodeURIComponent(file.name),
+            'X-Package-Version': encodeURIComponent($(`#cp-${p.key}-version`).value.trim()),
+            'X-Package-Build-Date': encodeURIComponent($(`#cp-${p.key}-build-date`).value.trim()),
+          },
+          body: buf,
+        });
+        let data = null;
+        try { data = await r.json(); } catch (e) {}
+        if (r.status === 401) {
+          clearLogin();
+          renderLogin();
+          throw new Error('登录已过期，请重新登录');
+        }
+        if (!r.ok) throw new Error((data && data.error) ? data.error : ('上传失败 HTTP ' + r.status));
+        toast(`${p.label}安装包已更新`);
+        await switchTab('download');
+      } catch (e) {
+        toast(e.message || String(e), true);
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = '上传并替换';
       }
-      if (!r.ok) throw new Error((data && data.error) ? data.error : ('上传失败 HTTP ' + r.status));
-      toast('客户端安装包已更新');
-      await switchTab('download');
-    } catch (e) {
-      toast(e.message || String(e), true);
-      btn.disabled = false;
-      btn.textContent = '上传并替换';
-    }
+    });
   });
 }
 

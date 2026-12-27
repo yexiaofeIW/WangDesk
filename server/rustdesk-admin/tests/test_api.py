@@ -5,6 +5,7 @@
 """
 import importlib.util
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -105,6 +106,19 @@ def main():
     c.token = body["access_token"]
     st, body = c.req("POST", "/api/currentUser", {"id": "123", "uuid": "u"})
     check("currentUser", st == 200 and body["name"] == "admin")
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("POST", "/api/currentUser", body=json.dumps({"id": "", "uuid": ""}),
+                 headers={"Content-Type": "application/json",
+                          "Authorization": "Bearer " + c.token})
+    r1 = conn.getresponse()
+    r1.read()
+    conn.request("GET", "/api/admin/summary",
+                 headers={"Authorization": "Bearer " + c.token})
+    r2 = conn.getresponse()
+    r2.read()
+    check("currentUser POST body does not corrupt next keep-alive request",
+          r1.status == 200 and r2.status == 200)
+    conn.close()
 
     # 心跳 + sysinfo（客户端不带 token）
     st, body = c.req("POST", "/api/heartbeat", {"id": "123456789", "uuid": "uuid1", "ver": "7000000", "modified_at": 0}, token="")
@@ -364,8 +378,14 @@ def main():
     # 客户端下载页 / 上传 / 公开下载
     st, body = c.req("GET", "/api/admin/client-package")
     check("client package starts empty", st == 200 and body["package"] is None)
+    st, body = c.req("GET", "/api/admin/client-packages")
+    check("client package slots exist for windows and macos",
+          st == 200 and set(body["packages"]) == {"windows", "macos"}
+          and body["packages"]["windows"] is None and body["packages"]["macos"] is None)
     st, _body, _hdr = c.raw_req("GET", "/download/client", token="")
     check("client package download 404 before upload", st == 404)
+    st, _body, _hdr = c.raw_req("GET", "/download/client/macos", token="")
+    check("macos client package download 404 before upload", st == 404)
 
     zbuf = io.BytesIO()
     with zipfile.ZipFile(zbuf, "w") as zf:
@@ -402,6 +422,38 @@ def main():
           and hdr.get("Content-Type") == "application/zip"
           and "attachment" in (hdr.get("Content-Disposition") or ""))
     check("download admin UI present", "loadClientDownload" in text)
+    st, body = c.req("GET", "/api/admin/client-packages")
+    check("windows package is present while macos slot remains empty",
+          st == 200 and body["packages"]["windows"] is not None
+          and body["packages"]["macos"] is None)
+
+    mac_package = b"test-macos-dmg-binary"
+    mac_headers = {
+        "Content-Type": "application/x-apple-diskimage",
+        "X-Package-Filename": "rustdesk-1.5.5-aarch64.dmg",
+        "X-Package-Version": "1.5.5",
+        "X-Package-Build-Date": "2026-12-27",
+    }
+    st, _body, _hdr = c.raw_req("POST", "/api/admin/client-packages/macos",
+                                data=mac_package,
+                                headers={**mac_headers, "X-Package-Filename": "not-a-dmg.zip"})
+    check("macos client package must be dmg", st == 400)
+    st, payload, _hdr = c.raw_req("POST", "/api/admin/client-packages/macos",
+                                  data=mac_package, headers=mac_headers)
+    mac_info = json.loads(payload).get("package") or {}
+    check("macos client package uploaded",
+          st == 200 and mac_info.get("platform") == "macos"
+          and mac_info.get("filename") == "rustdesk-1.5.5-aarch64.dmg"
+          and mac_info.get("size") == len(mac_package)
+          and mac_info.get("sha256") == hashlib.sha256(mac_package).hexdigest())
+    st, mac_downloaded, hdr = c.raw_req("GET", "/download/client/macos", token="")
+    check("public macos client package download",
+          st == 200 and mac_downloaded == mac_package
+          and hdr.get("Content-Type") == "application/x-apple-diskimage"
+          and "attachment" in (hdr.get("Content-Disposition") or ""))
+    st, downloaded, hdr = c.raw_req("GET", "/download/client", token="")
+    check("windows download unchanged after macos upload",
+          st == 200 and downloaded == package_bytes)
     st, body = c.req("GET", "/api/admin/audit?limit=50")
     check("client package upload audited",
           "client_package_upload" in [r["action"] for r in body["audit"]])
