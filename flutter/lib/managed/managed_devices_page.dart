@@ -19,43 +19,12 @@ class ManagedDevicesTab extends StatefulWidget {
 }
 
 class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
-  final _searchController = TextEditingController();
-  String _query = '';
-
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ManagedSession.instance.refreshDevices();
     });
-  }
-
-  @override
-  void dispose() {
-    _searchController.removeListener(_onSearchChanged);
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _onSearchChanged() {
-    final query = _searchController.text.trim().toLowerCase();
-    if (query != _query) {
-      setState(() => _query = query);
-    }
-  }
-
-  List<ManagedDevice> _filteredDevices(List<ManagedDevice> devices) {
-    if (_query.isEmpty) return devices;
-    final compactQuery = _query.replaceAll(RegExp(r'\s+'), '');
-    return devices.where((device) {
-      final id = device.rustdeskId.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-      return device.name.toLowerCase().contains(_query) ||
-          device.username.toLowerCase().contains(_query) ||
-          device.hostname.toLowerCase().contains(_query) ||
-          device.platform.toLowerCase().contains(_query) ||
-          id.contains(compactQuery);
-    }).toList();
   }
 
   @override
@@ -70,42 +39,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
             message: translate('Please log in'),
           );
         }
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 2, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: translate('Search'),
-                        prefixIcon: const Icon(Icons.search),
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    tooltip: translate('Refresh'),
-                    onPressed:
-                        session.loadingDevices ? null : session.refreshDevices,
-                    icon: session.loadingDevices
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: _buildDevices(context, session)),
-          ],
-        );
+        return _buildDevices(context, session);
       },
     );
   }
@@ -149,7 +83,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
   }
 
   Widget _buildDeviceList(BuildContext context, ManagedSession session) {
-    final devices = _filteredDevices(session.devices);
+    final devices = session.devices;
     if (session.devices.isEmpty && session.loadingDevices) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -167,12 +101,6 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
         message: translate('No devices'),
         actionLabel: translate('Refresh'),
         onAction: session.refreshDevices,
-      );
-    }
-    if (devices.isEmpty) {
-      return _MessagePanel(
-        icon: Icons.search_off,
-        message: translate('No devices'),
       );
     }
     return Column(

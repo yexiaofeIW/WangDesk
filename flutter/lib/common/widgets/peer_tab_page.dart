@@ -306,6 +306,24 @@ class _PeerTabPageState extends State<PeerTabPage>
     return PeerViewDropdown();
   }
 
+  Widget _managedDevicesRefreshAction(BuildContext context) {
+    return Obx(() {
+      final loading = ManagedSession.instance.loadingDevices;
+      return _hoverAction(
+        context: context,
+        toolTip: translate('Refresh'),
+        onTap: loading ? () {} : () => ManagedSession.instance.refreshDevices(),
+        child: loading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.refresh, size: 18),
+      );
+    });
+  }
+
   Widget _createMultiSelection() {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     final model = Provider.of<PeerTabModel>(context);
@@ -649,7 +667,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     }
     if (ManagedSession.instance.loggedIn &&
         model.currentTab == kManagedDevicesTabIndex) {
-      return [PeerViewDropdown()];
+      return [_managedDevicesRefreshAction(context), PeerViewDropdown()];
     }
     return [
       const PeerSearchBar().marginOnly(right: 13),
@@ -685,7 +703,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     }
     if (ManagedSession.instance.loggedIn &&
         model.currentTab == kManagedDevicesTabIndex) {
-      return [PeerViewDropdown()];
+      return [_managedDevicesRefreshAction(context), PeerViewDropdown()];
     }
     final screenWidth = MediaQuery.of(context).size.width;
     final leftIconSize = Theme.of(context).iconTheme.size ?? 24;
