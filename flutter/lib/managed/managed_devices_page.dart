@@ -156,13 +156,13 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
         itemBuilder: (context, index) => Padding(
           padding: EdgeInsets.only(top: index == 0 ? 0 : 3, bottom: 3),
           child: SizedBox(
-            height: 45,
+            height: 54,
             child: widget.cardBuilder(devices[index]),
           ),
         ),
       );
     }
-    final cardHeight = widget.viewType == 0 ? 140.0 : 42.0;
+    final cardHeight = widget.viewType == 0 ? 152.0 : 52.0;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
       child: Wrap(
