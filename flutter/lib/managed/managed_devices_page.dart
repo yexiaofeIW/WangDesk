@@ -7,11 +7,13 @@ import 'managed_session.dart';
 class ManagedDevicesTab extends StatefulWidget {
   const ManagedDevicesTab({
     required this.viewType,
+    required this.searchText,
     required this.cardBuilder,
     Key? key,
   }) : super(key: key);
 
   final int viewType;
+  final String searchText;
   final Widget Function(ManagedDevice) cardBuilder;
 
   @override
@@ -25,6 +27,21 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ManagedSession.instance.refreshDevices();
     });
+  }
+
+  List<ManagedDevice> _filteredDevices(List<ManagedDevice> devices) {
+    final query = widget.searchText.trim().toLowerCase();
+    if (query.isEmpty) return devices;
+    final compactQuery = query.replaceAll(RegExp(r'\s+'), '');
+    return devices.where((device) {
+      final id = device.rustdeskId.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+      return device.name.toLowerCase().contains(query) ||
+          device.alias.toLowerCase().contains(query) ||
+          device.username.toLowerCase().contains(query) ||
+          device.hostname.toLowerCase().contains(query) ||
+          device.platform.toLowerCase().contains(query) ||
+          id.contains(compactQuery);
+    }).toList();
   }
 
   @override
@@ -84,7 +101,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
   }
 
   Widget _buildDeviceList(BuildContext context, ManagedSession session) {
-    final devices = session.devices;
+    final devices = _filteredDevices(session.devices);
     if (session.devices.isEmpty && session.loadingDevices) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -102,6 +119,12 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
         message: translate('No devices'),
         actionLabel: translate('Refresh'),
         onAction: session.refreshDevices,
+      );
+    }
+    if (devices.isEmpty) {
+      return _MessagePanel(
+        icon: Icons.search_off,
+        message: translate('No devices'),
       );
     }
     return Column(

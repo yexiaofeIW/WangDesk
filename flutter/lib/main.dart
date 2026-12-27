@@ -568,9 +568,14 @@ class _AppState extends State<App> with WidgetsBindingObserver {
 }
 
 Widget _keepScaleBuilder(BuildContext context, Widget? child) {
+  final textScale = isDesktop &&
+          desktopType == DesktopType.main &&
+          ManagedSession.instance.configured
+      ? 1.15
+      : 1.0;
   return MediaQuery(
     data: MediaQuery.of(context).copyWith(
-      textScaler: TextScaler.linear(1.0),
+      textScaler: TextScaler.linear(textScale),
     ),
     child: child ?? Container(),
   );

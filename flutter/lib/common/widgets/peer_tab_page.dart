@@ -151,7 +151,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
-              height: 40,
+              height: 46,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
@@ -216,14 +216,14 @@ class _PeerTabPageState extends State<PeerTabPage>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(model.tabIcon(t),
-                                      color: color, size: 22),
-                                  const SizedBox(width: 6),
+                                      color: color, size: 26),
+                                  const SizedBox(width: 7),
                                   Text(
                                     model.tabTooltip(t),
                                     style:
                                         TextStyle(color: color, fontSize: 15),
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 7),
                                 ],
                               )
                             : Icon(model.tabIcon(t), color: color)
@@ -253,6 +253,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       child = Obx(
         () => ManagedDevicesTab(
           viewType: peerCardUiType.value.index,
+          searchText: peerSearchText.value,
           cardBuilder: _managedDeviceCard,
         ),
       );
@@ -295,7 +296,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                 quarterTurns: 2,
                 child: Icon(
                   Icons.refresh,
-                  size: 20,
+                  size: 24,
                   color: textColor,
                 ))),
       ),
@@ -318,11 +319,11 @@ class _PeerTabPageState extends State<PeerTabPage>
               loading ? () {} : () => ManagedSession.instance.refreshDevices(),
           child: loading
               ? const SizedBox(
-                  width: 18,
-                  height: 18,
+                  width: 22,
+                  height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh, size: 20),
+              : const Icon(Icons.refresh, size: 24),
         );
       },
     );
@@ -342,8 +343,8 @@ class _PeerTabPageState extends State<PeerTabPage>
       },
       child: SvgPicture.asset(
         "assets/checkbox-outline.svg",
-        width: 18,
-        height: 18,
+        width: 24,
+        height: 24,
         colorFilter: svgColor(textColor),
       ),
     );
@@ -631,7 +632,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         hoverableWhenfalse: hideAbTagsPanel,
         child: Icon(
           Icons.tag_rounded,
-          size: 20,
+          size: 24,
         ),
         onTap: () async {
           await bind.mainSetLocalOption(
@@ -647,7 +648,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         toolTip: translate('ab_web_console_tip'),
         child: Icon(
           Icons.open_in_new,
-          size: 18,
+          size: 24,
         ),
         onTap: () async {
           final url = await bind.mainGetApiServer();
@@ -671,7 +672,11 @@ class _PeerTabPageState extends State<PeerTabPage>
     }
     if (ManagedSession.instance.loggedIn &&
         model.currentTab == kManagedDevicesTabIndex) {
-      return [_managedDevicesRefreshAction(context), PeerViewDropdown()];
+      return [
+        const PeerSearchBar().marginOnly(right: 13),
+        _managedDevicesRefreshAction(context),
+        PeerViewDropdown(),
+      ];
     }
     return [
       const PeerSearchBar().marginOnly(right: 13),
@@ -707,7 +712,11 @@ class _PeerTabPageState extends State<PeerTabPage>
     }
     if (ManagedSession.instance.loggedIn &&
         model.currentTab == kManagedDevicesTabIndex) {
-      return [_managedDevicesRefreshAction(context), PeerViewDropdown()];
+      return [
+        const PeerSearchBar().marginOnly(right: 13),
+        _managedDevicesRefreshAction(context),
+        PeerViewDropdown(),
+      ];
     }
     final screenWidth = MediaQuery.of(context).size.width;
     final leftIconSize = Theme.of(context).iconTheme.size ?? 24;
@@ -728,8 +737,8 @@ class _PeerTabPageState extends State<PeerTabPage>
             toolTip: translate('More'),
             child: SvgPicture.asset(
               "assets/chevron_up_chevron_down.svg",
-              width: 18,
-              height: 18,
+              width: 24,
+              height: 24,
               colorFilter: svgColor(textColor),
             ),
             onTap: showMenu,
@@ -969,7 +978,7 @@ class _PeerViewDropdownState extends State<PeerViewDropdown> {
                                 : e == PeerUiType.list
                                     ? Icons.view_list_rounded
                                     : Icons.view_agenda_rounded,
-                            size: 18,
+                            size: 22,
                           )),
                       e,
                       peerCardUiType.value,
@@ -1003,7 +1012,7 @@ class _PeerViewDropdownState extends State<PeerViewDropdown> {
               : peerCardUiType.value == PeerUiType.list
                   ? Icons.view_list_rounded
                   : Icons.view_agenda_rounded,
-          size: 20,
+          size: 24,
         ),
         onTapDown: (details) {
           final x = details.globalPosition.dx;
@@ -1079,7 +1088,7 @@ class _PeerSortDropdownState extends State<PeerSortDropdown> {
       toolTip: translate('Sort by'),
       child: Icon(
         Icons.sort_rounded,
-        size: 20,
+        size: 24,
       ),
       onTapDown: (details) {
         final x = details.globalPosition.dx;
