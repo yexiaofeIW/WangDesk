@@ -151,7 +151,7 @@ class _PeerTabPageState extends State<PeerTabPage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
-              height: 32,
+              height: 40,
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
@@ -216,14 +216,14 @@ class _PeerTabPageState extends State<PeerTabPage>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(model.tabIcon(t),
-                                      color: color, size: 18),
-                                  const SizedBox(width: 4),
+                                      color: color, size: 22),
+                                  const SizedBox(width: 6),
                                   Text(
                                     model.tabTooltip(t),
                                     style:
-                                        TextStyle(color: color, fontSize: 13),
+                                        TextStyle(color: color, fontSize: 15),
                                   ),
-                                  const SizedBox(width: 4),
+                                  const SizedBox(width: 6),
                                 ],
                               )
                             : Icon(model.tabIcon(t), color: color)
@@ -295,7 +295,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                 quarterTurns: 2,
                 child: Icon(
                   Icons.refresh,
-                  size: 18,
+                  size: 20,
                   color: textColor,
                 ))),
       ),
@@ -322,7 +322,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh, size: 18),
+              : const Icon(Icons.refresh, size: 20),
         );
       },
     );
@@ -631,7 +631,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         hoverableWhenfalse: hideAbTagsPanel,
         child: Icon(
           Icons.tag_rounded,
-          size: 18,
+          size: 20,
         ),
         onTap: () async {
           await bind.mainSetLocalOption(
@@ -1003,7 +1003,7 @@ class _PeerViewDropdownState extends State<PeerViewDropdown> {
               : peerCardUiType.value == PeerUiType.list
                   ? Icons.view_list_rounded
                   : Icons.view_agenda_rounded,
-          size: 18,
+          size: 20,
         ),
         onTapDown: (details) {
           final x = details.globalPosition.dx;
@@ -1079,7 +1079,7 @@ class _PeerSortDropdownState extends State<PeerSortDropdown> {
       toolTip: translate('Sort by'),
       child: Icon(
         Icons.sort_rounded,
-        size: 18,
+        size: 20,
       ),
       onTapDown: (details) {
         final x = details.globalPosition.dx;

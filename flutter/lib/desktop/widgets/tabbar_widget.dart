@@ -22,9 +22,9 @@ import 'package:visibility_detector/visibility_detector.dart';
 import '../../utils/multi_window_manager.dart';
 
 const double _kTabBarHeight = kDesktopRemoteTabBarHeight;
-const double _kIconSize = 18;
+const double _kIconSize = 20;
 const double _kDividerIndent = 10;
-const double _kActionIconSize = 12;
+const double _kActionIconSize = 14;
 
 class TabInfo {
   final String key; // Notice: cm use client_id.toString() as key
@@ -625,7 +625,9 @@ class _DesktopTabState extends State<DesktopTab>
                           });
                         }
                       }
-                    : (isIncomingHomePage ? () {} : null), // Keep tap recognizer for Windows touch.
+                    : (isIncomingHomePage
+                        ? () {}
+                        : null), // Keep tap recognizer for Windows touch.
                 onPanStart: (_) => startDragging(isMainWindow),
                 onPanCancel: () {
                   // We want to disable dragging of the tab area in the tab bar.
@@ -651,7 +653,7 @@ class _DesktopTabState extends State<DesktopTab>
                       child: Row(children: [
                         Offstage(
                           offstage: !showLogo,
-                          child: loadIcon(16),
+                          child: loadIcon(18),
                         ),
                         Offstage(
                             offstage: !showTitle,

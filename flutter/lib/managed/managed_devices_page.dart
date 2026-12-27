@@ -48,6 +48,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
     final bindingError = session.deviceBindingError;
     if (bindingError != null) {
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             width: double.infinity,
@@ -104,6 +105,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
       );
     }
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (session.devicesError != null)
           Container(
