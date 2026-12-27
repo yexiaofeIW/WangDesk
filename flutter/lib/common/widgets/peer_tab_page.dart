@@ -307,21 +307,25 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   Widget _managedDevicesRefreshAction(BuildContext context) {
-    return Obx(() {
-      final loading = ManagedSession.instance.loadingDevices;
-      return _hoverAction(
-        context: context,
-        toolTip: translate('Refresh'),
-        onTap: loading ? () {} : () => ManagedSession.instance.refreshDevices(),
-        child: loading
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.refresh, size: 18),
-      );
-    });
+    return AnimatedBuilder(
+      animation: ManagedSession.instance,
+      builder: (context, _) {
+        final loading = ManagedSession.instance.loadingDevices;
+        return _hoverAction(
+          context: context,
+          toolTip: translate('Refresh'),
+          onTap:
+              loading ? () {} : () => ManagedSession.instance.refreshDevices(),
+          child: loading
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.refresh, size: 18),
+        );
+      },
+    );
   }
 
   Widget _createMultiSelection() {
