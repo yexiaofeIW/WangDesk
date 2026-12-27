@@ -22,6 +22,7 @@ const NAV = [
   ['users', '账号管理'],
   ['invites', '邀请码'],
   ['books', '共享地址簿'],
+  ['download', '客户端下载'],
 ];
 
 const ACTION_LABELS = {
@@ -39,6 +40,7 @@ const ACTION_LABELS = {
   invite_create: '新建邀请码', invite_update: '修改邀请码',
   ab_peer_add: '地址簿添加设备', ab_peer_update: '地址簿修改设备', ab_peer_delete: '地址簿删除设备',
   audit_note: '会话备注',
+  client_package_upload: '更新客户端安装包',
 };
 
 function esc(v) {
@@ -176,6 +178,7 @@ async function switchTab(tab) {
     else if (tab === 'users') await loadUsers();
     else if (tab === 'invites') await loadInvites();
     else if (tab === 'books') await loadBooks();
+    else if (tab === 'download') await loadClientDownload();
   } catch (e) {
     if (S.token) main.innerHTML = `<div class="card"><div class="empty">加载失败：${esc(e.message || e)}</div></div>`;
   }
@@ -564,6 +567,83 @@ async function loadBooks() {
       <div class="small muted" style="margin-bottom:8px">每个账号有一个自己的个人地址簿，只对本人可见。</div>
       ${others.length ? others.map(b => `<div style="padding:4px 0">${esc(b.name)}（${esc(b.owner || '—')}）· ${esc(b.peer_count ?? 0)} 条</div>`).join('') : '<div class="muted">暂无个人地址簿记录</div>'}
     </div>`;
+}
+
+/* ------------------------------ 客户端下载 ------------------------------ */
+async function loadClientDownload() {
+  const d = await api('/api/admin/client-package');
+  const pkg = d.package;
+  const link = location.origin + '/download/client';
+  const packageInfo = pkg
+    ? `<div class="tablewrap"><table><thead><tr><th>文件名</th><th>版本</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th></tr></thead>
+      <tbody><tr><td>${esc(pkg.filename)}</td><td>${esc(pkg.version || '—')}</td><td>${esc(pkg.buildDate || '—')}</td><td>${(pkg.size / 1024 / 1024).toFixed(2)} MB</td><td>${fmtTime(pkg.uploadedAt)}</td><td>${esc(pkg.uploadedBy || '—')}</td></tr></tbody></table></div>
+      <div class="small muted" style="margin-top:8px">SHA-256：<span class="mono" style="word-break:break-all">${esc(pkg.sha256)}</span></div>`
+    : '<div class="empty">还没有上传客户端安装包。</div>';
+  $('#main').innerHTML = `
+    <div class="pagehead"><h2>客户端下载</h2><span class="note">管理员上传或替换最新 Windows 客户端；员工可通过公开链接下载</span></div>
+    <div class="card">
+      <h3 style="font-size:15px;margin-bottom:10px">当前下载文件</h3>
+      ${packageInfo}
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px">
+        <a class="btn primary" href="/download/client" target="_blank" rel="noopener">下载最新 Windows 客户端</a>
+        <button class="btn" id="copy-client-url">复制公开下载链接</button>
+      </div>
+      <label class="fld" style="margin-top:14px"><span>公开下载链接（无需管理员登录）</span>
+        <input type="text" id="client-download-url" readonly value="${esc(link)}">
+      </label>
+    </div>
+    <div class="card">
+      <h3 style="font-size:15px;margin-bottom:10px">上传 / 替换 Windows 客户端</h3>
+      <label class="fld"><span>版本号（选填）</span><input type="text" id="cp-version" value="${esc(pkg ? pkg.version : '')}" placeholder="例如 1.5.5"></label>
+      <label class="fld"><span>构建日期（选填）</span><input type="text" id="cp-build-date" value="${esc(pkg ? pkg.buildDate : '')}" placeholder="例如 2026-12-27"></label>
+      <label class="fld"><span>Windows 客户端 zip（最大 256 MB）</span><input type="file" id="cp-file" accept=".zip,application/zip"></label>
+      <button class="btn primary" id="cp-upload">上传并替换</button>
+    </div>
+    <div class="hint">上传后，上面的公开下载链接始终指向最新压缩包。这里只发布客户端安装包，不要上传服务端部署包、数据库或密钥。</div>`;
+  $('#copy-client-url').addEventListener('click', async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(link);
+      else prompt('公开下载链接', link);
+      toast('下载链接已复制');
+    } catch (e) { prompt('公开下载链接', link); }
+  });
+  $('#cp-upload').addEventListener('click', async () => {
+    const file = $('#cp-file').files[0];
+    if (!file) { toast('请选择 Windows 客户端 zip 文件', true); return; }
+    if (!file.name.toLowerCase().endsWith('.zip')) { toast('请选择 .zip 文件', true); return; }
+    if (file.size > 256 * 1024 * 1024) { toast('文件不能超过 256 MB', true); return; }
+    const btn = $('#cp-upload');
+    btn.disabled = true;
+    btn.textContent = '上传中…';
+    try {
+      const buf = await file.arrayBuffer();
+      const r = await fetch('/api/admin/client-package', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + S.token,
+          'Content-Type': 'application/zip',
+          'X-Package-Filename': encodeURIComponent(file.name),
+          'X-Package-Version': encodeURIComponent($('#cp-version').value.trim()),
+          'X-Package-Build-Date': encodeURIComponent($('#cp-build-date').value.trim()),
+        },
+        body: buf,
+      });
+      let data = null;
+      try { data = await r.json(); } catch (e) {}
+      if (r.status === 401) {
+        clearLogin();
+        renderLogin();
+        throw new Error('登录已过期，请重新登录');
+      }
+      if (!r.ok) throw new Error((data && data.error) ? data.error : ('上传失败 HTTP ' + r.status));
+      toast('客户端安装包已更新');
+      await switchTab('download');
+    } catch (e) {
+      toast(e.message || String(e), true);
+      btn.disabled = false;
+      btn.textContent = '上传并替换';
+    }
+  });
 }
 
 /* ------------------------------ 启动 ------------------------------ */

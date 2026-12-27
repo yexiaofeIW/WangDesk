@@ -4,6 +4,8 @@
 在 admin-server 目录下运行:  python3 tests/test_api.py
 """
 import importlib.util
+import hashlib
+import io
 import json
 import os
 import socket
@@ -12,6 +14,7 @@ import tempfile
 import threading
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,6 +59,18 @@ class Client:
                 return e.code, json.loads(text) if text else None
             except Exception:
                 return e.code, text
+
+    def raw_req(self, method, path, data=None, headers=None, token=None):
+        h = dict(headers or {})
+        tk = self.token if token is None else token
+        if tk:
+            h["Authorization"] = "Bearer " + tk
+        r = urllib.request.Request(self.base + path, data=data, headers=h, method=method)
+        try:
+            with self.opener.open(r, timeout=5) as resp:
+                return resp.status, resp.read(), resp.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
 
 
 def main():
@@ -345,6 +360,51 @@ def main():
     st, text = c.req("GET", "/app.js", raw=True)
     check("app.js served", st == 200 and "loadDevices" in text)
     check("invite admin UI present", "loadInvites" in text)
+
+    # 客户端下载页 / 上传 / 公开下载
+    st, body = c.req("GET", "/api/admin/client-package")
+    check("client package starts empty", st == 200 and body["package"] is None)
+    st, _body, _hdr = c.raw_req("GET", "/download/client", token="")
+    check("client package download 404 before upload", st == 404)
+
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w") as zf:
+        zf.writestr("rustdesk.exe", b"test-client-binary")
+        zf.writestr("VERSION", b"1.5.5")
+    package_bytes = zbuf.getvalue()
+    package_headers = {
+        "Content-Type": "application/zip",
+        "X-Package-Filename": "rustdesk-1.5.5-windows.zip",
+        "X-Package-Version": "1.5.5",
+        "X-Package-Build-Date": "2026-12-27",
+    }
+    st, _body, _hdr = c.raw_req("POST", "/api/admin/client-package",
+                                data=package_bytes, headers=package_headers, token="")
+    check("client package upload requires admin", st == 401)
+    st, _body, _hdr = c.raw_req("POST", "/api/admin/client-package",
+                                data=b"not a zip", headers=package_headers)
+    check("invalid client package rejected", st == 400)
+    st, payload, _hdr = c.raw_req("POST", "/api/admin/client-package",
+                                  data=package_bytes, headers=package_headers)
+    package = json.loads(payload).get("package") or {}
+    check("client package uploaded",
+          st == 200 and package.get("filename") == "rustdesk-1.5.5-windows.zip"
+          and package.get("version") == "1.5.5"
+          and package.get("buildDate") == "2026-12-27"
+          and package.get("size") == len(package_bytes)
+          and package.get("sha256") == hashlib.sha256(package_bytes).hexdigest())
+    st, body = c.req("GET", "/api/admin/client-package")
+    check("client package metadata persists",
+          st == 200 and body["package"]["sha256"] == hashlib.sha256(package_bytes).hexdigest())
+    st, downloaded, hdr = c.raw_req("GET", "/download/client", token="")
+    check("public client package download",
+          st == 200 and downloaded == package_bytes
+          and hdr.get("Content-Type") == "application/zip"
+          and "attachment" in (hdr.get("Content-Disposition") or ""))
+    check("download admin UI present", "loadClientDownload" in text)
+    st, body = c.req("GET", "/api/admin/audit?limit=50")
+    check("client package upload audited",
+          "client_package_upload" in [r["action"] for r in body["audit"]])
 
     # 瑞星 logout 后 token 失效
     st, _ = c.req("POST", "/api/logout", {})

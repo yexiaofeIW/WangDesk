@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -25,15 +26,17 @@ import sys
 import threading
 import time
 import traceback
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ONLINE_WINDOW_SEC = 50  # 客户端空闲心跳默认 15s，留余量
 PBKDF2_ROUNDS = 120_000
 SHARED_BOOK_GUID = "shared-company"
 SHARED_BOOK_NAME = "公司共享地址簿"
 MAX_BODY = 2 * 1024 * 1024
+MAX_CLIENT_PACKAGE = 256 * 1024 * 1024
 INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 # 集中下发的可选配置（客户端 1.5.5 接受的常见选项，来自 libs/base/src/config/keys.rs）
@@ -192,6 +195,17 @@ CREATE TABLE IF NOT EXISTS ab_tags (
     name TEXT NOT NULL,
     color INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (book_guid, name)
+);
+CREATE TABLE IF NOT EXISTS client_package (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    filename TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
+    version TEXT NOT NULL DEFAULT '',
+    build_date TEXT NOT NULL DEFAULT '',
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    uploaded_at INTEGER NOT NULL,
+    uploaded_by TEXT NOT NULL
 );
 """
 
@@ -510,6 +524,12 @@ class Handler(BaseHTTPRequestHandler):
             parsed = urlparse(self.path)
             path = parsed.path.rstrip("/") or "/"
             qs = parse_qs(parsed.query)
+            if path == "/download/client":
+                if method == "GET":
+                    self.download_client_package()
+                else:
+                    self.json(405, {"error": "method not allowed"})
+                return
             if path.startswith("/api/"):
                 if not self.route_api(method, path, qs):
                     self.json(404, {"error": "not found"})
@@ -704,6 +724,14 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path == "/api/admin/options" and method == "GET":
             self.json(200, {"common_options": [{"key": k, "default": d, "label": l} for k, d, l in COMMON_OPTIONS]})
+            return True
+        if path == "/api/admin/client-package":
+            if method == "GET":
+                self.admin_client_package_get()
+            elif method == "POST":
+                self.admin_client_package_upload()
+            else:
+                return False
             return True
         if path == "/api/admin/options" and method in ("GET",):
             return True
@@ -1643,6 +1671,124 @@ class Handler(BaseHTTPRequestHandler):
         self.json(200, {"audit": rows})
 
     # ---- users ----
+    def _client_package_row(self):
+        return self.db.one("SELECT * FROM client_package WHERE id=1")
+
+    def _client_package_view(self, row):
+        if not row:
+            return None
+        return {
+            "filename": row["filename"],
+            "version": row["version"],
+            "buildDate": row["build_date"],
+            "size": row["size"],
+            "sha256": row["sha256"],
+            "uploadedAt": row["uploaded_at"],
+            "uploadedBy": row["uploaded_by"],
+            "downloadPath": "/download/client",
+        }
+
+    def admin_client_package_get(self):
+        if not self.require_admin():
+            return
+        self.json(200, {"package": self._client_package_view(self._client_package_row())})
+
+    def admin_client_package_upload(self):
+        u = self.require_admin()
+        if not u:
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0:
+            return self.json(400, {"error": "请选择客户端安装包"})
+        if n > MAX_CLIENT_PACKAGE:
+            return self.json(413, {"error": "客户端安装包不能超过 256 MB"})
+        body = self.rfile.read(n)
+        if len(body) != n:
+            return self.json(400, {"error": "上传内容不完整"})
+        try:
+            with zipfile.ZipFile(io.BytesIO(body)) as zf:
+                names = [name.rsplit("/", 1)[-1].lower() for name in zf.namelist()]
+        except zipfile.BadZipFile:
+            return self.json(400, {"error": "请上传有效的 zip 文件"})
+        if "rustdesk.exe" not in names:
+            return self.json(400, {"error": "压缩包里没有找到 rustdesk.exe"})
+
+        filename = unquote(self.headers.get("X-Package-Filename") or "rustdesk-windows.zip")
+        filename = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()[:200]
+        if not filename:
+            filename = "rustdesk-windows.zip"
+        if not filename.lower().endswith(".zip"):
+            filename += ".zip"
+        version = unquote(self.headers.get("X-Package-Version") or "").strip()[:64]
+        build_date = unquote(self.headers.get("X-Package-Build-Date") or "").strip()[:32]
+
+        self.server.download_dir.mkdir(parents=True, exist_ok=True)
+        stored_name = "rustdesk-windows.zip"
+        target = self.server.download_dir / stored_name
+        tmp = target.with_name(stored_name + ".uploading")
+        try:
+            with open(tmp, "wb") as fh:
+                fh.write(body)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, target)
+        finally:
+            try:
+                if tmp.exists():
+                    tmp.unlink()
+            except OSError:
+                pass
+
+        digest = hashlib.sha256(body).hexdigest()
+        uploaded_at = now_ts()
+        self.db.exec(
+            "INSERT OR REPLACE INTO client_package"
+            "(id,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
+            "VALUES(1,?,?,?,?,?,?,?,?)",
+            (filename, stored_name, version, build_date, n, digest, uploaded_at, u["username"]),
+        )
+        self.db.audit(
+            u["username"], "client_package_upload", filename,
+            "%s · %d bytes" % (version or "-", n), self.client_address[0],
+        )
+        self.json(200, {"package": self._client_package_view(self._client_package_row())})
+
+    def download_client_package(self):
+        row = self._client_package_row()
+        if not row:
+            return self.json(404, {"error": "客户端安装包尚未上传"})
+        target = self.server.download_dir / row["stored_name"]
+        if not target.is_file():
+            return self.json(404, {"error": "客户端安装包文件不存在"})
+        try:
+            size = target.stat().st_size
+            fh = target.open("rb")
+        except OSError:
+            return self.json(404, {"error": "客户端安装包文件不存在"})
+        ascii_name = re.sub(r"[^A-Za-z0-9._-]", "_", row["filename"]) or "rustdesk-windows.zip"
+        disposition = (
+            'attachment; filename="%s"; filename*=UTF-8\'\'%s'
+            % (ascii_name, quote(row["filename"]))
+        )
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Disposition", disposition)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            while True:
+                chunk = fh.read(1024 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+        finally:
+            fh.close()
+
+    # ---- users ----
     def admin_users_list(self):
         if not self.require_admin():
             return
@@ -1795,9 +1941,13 @@ class AdminServer(ThreadingHTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, addr, handler, db: Database, static_dir: str):
+    def __init__(self, addr, handler, db: Database, static_dir: str,
+                 download_dir: str | None = None):
         self.db = db
         self.static_dir = static_dir
+        self.download_dir = Path(download_dir) if download_dir else (
+            Path(db.path).resolve().parent / "client-downloads"
+        )
         try:
             self.hbbs_offset = os.path.getsize(os.environ.get("RD_ADMIN_AUDIT_FILE")
                                                or "/var/lib/rustdesk-admin/hbbs-events.jsonl")
@@ -1812,7 +1962,9 @@ class AdminServer(ThreadingHTTPServer):
 def cmd_run(args):
     db = Database(args.db)
     static_dir = args.static or str(Path(__file__).resolve().parent / "static")
-    srv = AdminServer((args.host, args.port), Handler, db, static_dir)
+    srv = AdminServer(
+        (args.host, args.port), Handler, db, static_dir, args.download_dir or None
+    )
     scheme = "http"
     if args.tls_cert or args.tls_key:
         if not (args.tls_cert and args.tls_key):
@@ -1864,6 +2016,7 @@ def main(argv=None):
     r.add_argument("--port", type=int, default=21114)
     r.add_argument("--db", default=str(Path(__file__).resolve().parent / "data" / "admin.sqlite3"))
     r.add_argument("--static", default=None)
+    r.add_argument("--download-dir", default=None)
     r.add_argument("--tls-cert", default=os.environ.get("RD_ADMIN_TLS_CERT", ""))
     r.add_argument("--tls-key", default=os.environ.get("RD_ADMIN_TLS_KEY", ""))
     r.set_defaults(func=cmd_run)

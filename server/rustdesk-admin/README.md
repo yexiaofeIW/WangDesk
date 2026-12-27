@@ -56,6 +56,16 @@
 - `POST /api/client/register` 请求字段：`inviteCode`、`username`、`password`、`displayName`（可选）。
 - 管理员邀请码接口：`GET /api/admin/invites`、`POST /api/admin/invites`、`PATCH /api/admin/invites/<id>`（`{"revoked": true}`）。
 
+## 客户端下载
+
+- 管理台左侧“客户端下载”页供管理员上传或替换最新的 Windows 客户端 zip。
+- `GET /api/admin/client-package` 返回当前包的版本、构建日期、大小和 SHA-256。
+- `POST /api/admin/client-package` 上传包本体（`Content-Type: application/zip`，最大 256 MB），
+  可选请求头 `X-Package-Filename`（URL 编码）、`X-Package-Version`、`X-Package-Build-Date`。
+- `GET /download/client` 是公开下载地址，不需要管理员登录；上传新包后自动指向最新版本。
+- 文件默认保存到数据库同级的 `client-downloads/rustdesk-windows.zip`，可用 `--download-dir` 指定目录。
+  上传包必须是包含 `rustdesk.exe` 的有效 zip；这里只放客户端，不放服务端部署包或密钥。
+
 ## 客户端主页与设置
 
 - 配置服务器地址后先进入“主页”，未登录也能查看或修改本机被控信息；此时远控区域只显示登录、注册按钮。
