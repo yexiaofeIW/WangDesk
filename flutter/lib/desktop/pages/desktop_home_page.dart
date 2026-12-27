@@ -787,7 +787,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         }
       }
     });
-    Get.put<RxBool>(svcStopped, tag: 'stop-service');
+    // Shared across Home rebuilds during login/logout.
+    if (Get.isRegistered<RxBool>(tag: 'stop-service')) {
+      svcStopped = Get.find<RxBool>(tag: 'stop-service');
+    } else {
+      Get.put<RxBool>(svcStopped, tag: 'stop-service');
+    }
     rustDeskWinManager.registerActiveWindowListener(onActiveWindowChanged);
 
     screenToMap(window_size.Screen screen) => {
@@ -922,7 +927,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void dispose() {
     _uniLinksSubscription?.cancel();
-    Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
