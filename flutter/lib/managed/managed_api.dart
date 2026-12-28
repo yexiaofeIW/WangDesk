@@ -174,6 +174,18 @@ String normalizeServerAddress(String input) {
   ).toString();
 }
 
+void validateApiServerUrl(String apiServer) {
+  final uri = Uri.tryParse(apiServer);
+  if (uri == null ||
+      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    throw ManagedApiException('Server response is invalid');
+  }
+}
+
 class ManagedApiClient {
   static Future<ManagedServerConfig> bootstrap(String serverUrl) async {
     final response = await _request(
@@ -203,7 +215,7 @@ class ManagedApiClient {
       const ['apiServer', 'api_server'],
       fallback: serverUrl,
     );
-    _validateApiServer(apiServer);
+    validateApiServerUrl(apiServer);
     return ManagedServerConfig(
       serverUrl: serverUrl,
       serverName: _readString(data, const ['serverName', 'server_name']),
@@ -447,18 +459,6 @@ class ManagedApiClient {
       }
     } catch (_) {}
     return 'Request failed: HTTP ${response.statusCode}';
-  }
-
-  static void _validateApiServer(String apiServer) {
-    final uri = Uri.tryParse(apiServer);
-    if (uri == null ||
-        (uri.scheme != 'http' && uri.scheme != 'https') ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment) {
-      throw ManagedApiException('Server response is invalid');
-    }
   }
 }
 

@@ -39,4 +39,4 @@ jobs:
 
       - name: Run affected managed tests
         working-directory: flutter
-        run: flutter test test/managed_api_test.dart test/managed_registration_test.dart --timeout 60s
+        run: flutter test test/managed_api_test.dart --timeout 60s

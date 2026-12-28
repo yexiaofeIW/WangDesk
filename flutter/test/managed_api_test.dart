@@ -45,6 +45,20 @@ void main() {
     });
   });
 
+  test('accepts an HTTP API server URL from bootstrap', () {
+    expect(
+      () => validateApiServerUrl('http://rd.example.com'),
+      returnsNormally,
+    );
+  });
+
+  test('rejects a non-HTTP API server URL from bootstrap', () {
+    expect(
+      () => validateApiServerUrl('ftp://rd.example.com'),
+      throwsA(isA<ManagedApiException>()),
+    );
+  });
+
   test('parses camelCase and snake_case device fields', () {
     final devices = ManagedApiClient.parseDeviceList({
       'items': [
