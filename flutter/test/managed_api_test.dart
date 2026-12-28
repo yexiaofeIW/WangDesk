@@ -17,14 +17,21 @@ void main() {
       );
     });
 
-    test('rejects plain HTTP', () {
+    test('accepts an explicit HTTP address', () {
       expect(
-        () => normalizeServerAddress('http://rd.example.com'),
+        normalizeServerAddress('http://rd.example.com'),
+        'http://rd.example.com',
+      );
+    });
+
+    test('rejects non-HTTP schemes', () {
+      expect(
+        () => normalizeServerAddress('ftp://rd.example.com'),
         throwsA(
           isA<ManagedApiException>().having(
             (error) => error.message,
             'message',
-            'Server must use HTTPS',
+            'Server must use HTTP or HTTPS',
           ),
         ),
       );

@@ -75,6 +75,23 @@ void main() {
     expect(requests.single.body['displayName'], 'Alice');
   });
 
+  test('bootstrap accepts an HTTP API server address', () async {
+    responseBody = {
+      'serverName': 'Test Server',
+      'idServer': 'id.example.test',
+      'relayServer': 'relay.example.test',
+      'apiServer': 'http://127.0.0.1:${server.port}',
+      'publicKey': 'test-key',
+    };
+
+    final config = await ManagedApiClient.bootstrap(
+      'http://127.0.0.1:${server.port}',
+    );
+
+    expect(config.apiServer, 'http://127.0.0.1:${server.port}');
+    expect(requests.single.path, '/api/client/bootstrap');
+  });
+
   test('verifies an invitation before registration', () async {
     responseBody = {'valid': true};
 

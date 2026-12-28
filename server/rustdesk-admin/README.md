@@ -30,7 +30,7 @@
 |---|---|
 | `RD_CLIENT_ID_SERVER` | 客户端连接的 hbbs 地址，可带端口，例如 `192.168.5.47` 或 `192.168.5.47:22116` |
 | `RD_CLIENT_RELAY_SERVER` | hbbr 地址，可带端口 |
-| `RD_CLIENT_API_SERVER` | 客户端访问本后台的 HTTPS 基地址，例如 `https://rd.example.com` |
+| `RD_CLIENT_API_SERVER` | 客户端访问本后台的基地址，可写 `http://` 或 `https://`，例如 `https://rd.example.com` |
 | `RD_CLIENT_PUBLIC_KEY` | 直接提供 hbbs 公钥内容 |
 | `RD_CLIENT_PUBLIC_KEY_FILE` | 公钥文件路径，默认 `/var/lib/rustdesk-server/id_ed25519.pub` |
 | `RD_CLIENT_SERVER_NAME` | 登录页显示的服务端名称，可选 |
@@ -78,7 +78,10 @@
 - 登录后默认选中“我的设备”；退出登录后设备归属保留，主页回到未登录状态。
 - 自研客户端不使用官方账号、官方更新和官方设置页面；自动更新、连接结束备注、2FA/可信设备、MCP、网络、打印机及官网链接等入口已隐藏。
 
-## HTTPS
+## HTTPS / HTTP
+
+客户端支持把管理后台地址配置为 `http://` 或 `https://`；不写协议时默认按 `https://` 处理。
+HTTP 会明文传输账号密码和 Token，请只在可信网络中使用；能部署 HTTPS 时仍建议使用 HTTPS。
 
 服务端支持直接加载 PEM 证书：
 
@@ -91,7 +94,7 @@ python3 server.py run \
 ```
 
 也可以在前面放 Nginx/Caddy 做 TLS，反向代理时传递 `Host` 和 `X-Forwarded-Proto: https`。
-客户端会校验 HTTPS 证书，生产环境应使用受客户端信任的证书。
+使用 HTTPS 时，客户端会校验证书，生产环境应使用受客户端信任的证书。
 
 如果直接启用 TLS，请使用 443（经反向代理）或 21114 以外的端口，并把该地址写进
 `RD_CLIENT_API_SERVER`。RustDesk 内置心跳会把 `https://host:21114` 规范成

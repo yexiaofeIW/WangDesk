@@ -159,8 +159,8 @@ String normalizeServerAddress(String input) {
   if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) {
     throw ManagedApiException('Invalid server address');
   }
-  if (uri.scheme != 'https') {
-    throw ManagedApiException('Server must use HTTPS');
+  if (uri.scheme != 'http' && uri.scheme != 'https') {
+    throw ManagedApiException('Server must use HTTP or HTTPS');
   }
   if ((uri.path.isNotEmpty && uri.path != '/') ||
       uri.hasQuery ||
@@ -168,7 +168,7 @@ String normalizeServerAddress(String input) {
     throw ManagedApiException('Invalid server address');
   }
   return Uri(
-    scheme: 'https',
+    scheme: uri.scheme,
     host: uri.host,
     port: uri.hasPort ? uri.port : null,
   ).toString();
@@ -452,7 +452,7 @@ class ManagedApiClient {
   static void _validateApiServer(String apiServer) {
     final uri = Uri.tryParse(apiServer);
     if (uri == null ||
-        uri.scheme != 'https' ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||

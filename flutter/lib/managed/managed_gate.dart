@@ -178,7 +178,7 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
         const SizedBox(height: 12),
         Text(
           translate(
-              'Use an HTTPS address. Other settings are loaded automatically.'),
+              'Use an HTTP or HTTPS address. Other settings are loaded automatically.'),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall,
         ),
