@@ -422,6 +422,9 @@ def main():
           and hdr.get("Content-Type") == "application/zip"
           and "attachment" in (hdr.get("Content-Disposition") or ""))
     check("download admin UI present", "loadClientDownload" in text)
+    check("download admin UI has platform tabs and separate upload dialog",
+          "data-client-platform" in text
+          and "openClientUploadDialog" in text)
     st, body = c.req("GET", "/api/admin/client-packages")
     check("windows package is present while macos slot remains empty",
           st == 200 and body["packages"]["windows"] is not None

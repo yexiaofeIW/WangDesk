@@ -5,6 +5,7 @@ const S = {
   token: localStorage.getItem('rda_token') || '',
   user: null,
   tab: 'overview',
+  clientPlatform: 'windows',
   devices: [], groups: [], strategies: [], options: [],
   devicesNow: 0, onlineWindow: 50,
 };
@@ -570,93 +571,105 @@ async function loadBooks() {
 }
 
 /* ------------------------------ 客户端下载 ------------------------------ */
-async function loadClientDownload() {
-  const d = await api('/api/admin/client-packages');
-  const packages = d.packages || {};
-  const history = d.history || {};
+async function loadClientDownload(platform = null) {
+  if (platform) S.clientPlatform = platform;
+  const D = await api('/api/admin/client-packages');
+  const packages = D.packages || {};
+  const history = D.history || {};
   const platforms = [
     { key: 'windows', label: 'Windows 客户端', note: 'Windows x64 · zip', ext: '.zip', accept: '.zip,application/zip', content: 'application/zip', link: '/download/client' },
     { key: 'macos', label: 'macOS 客户端', note: 'Apple Silicon（arm64）· DMG', ext: '.dmg', accept: '.dmg,application/x-apple-diskimage', content: 'application/x-apple-diskimage', link: '/download/client/macos' },
   ];
-  const cards = platforms.map(p => {
-    const pkg = packages[p.key];
-    const link = location.origin + p.link;
-    const versions = history[p.key] || [];
-    const packageInfo = pkg
-      ? `<div class="tablewrap"><table><thead><tr><th>文件名</th><th>版本</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th></tr></thead>
+  const active = platforms.find(p => p.key === S.clientPlatform) || platforms[0];
+  S.clientPlatform = active.key;
+  const pkg = packages[active.key];
+  const versions = history[active.key] || [];
+  const link = location.origin + active.link;
+  const tabs = platforms.map(p =>
+    `<button class="btn ${p.key === active.key ? 'primary' : ''}" data-client-platform="${p.key}">${esc(p.label)}</button>`
+  ).join('');
+  const packageInfo = pkg
+    ? `<div class="tablewrap"><table><thead><tr><th>文件名</th><th>版本</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th></tr></thead>
         <tbody><tr><td>${esc(pkg.filename)}</td><td>${esc(pkg.version || '—')}</td><td>${esc(pkg.buildDate || '—')}</td><td>${(pkg.size / 1024 / 1024).toFixed(2)} MB</td><td>${fmtTime(pkg.uploadedAt)}</td><td>${esc(pkg.uploadedBy || '—')}</td></tr></tbody></table></div>
         <div class="small muted" style="margin-top:8px">SHA-256：<span class="mono" style="word-break:break-all">${esc(pkg.sha256)}</span></div>`
-      : `<div class="empty">尚未上传 ${esc(p.label)}安装包。</div>`;
-    const downloadButton = pkg
-      ? `<a class="btn primary" href="${esc(p.link)}" target="_blank" rel="noopener">下载最新 ${esc(p.label)}</a>`
-      : `<span class="btn" style="opacity:.45">尚未发布</span>`;
-    const historyRows = versions.map(v => `<tr>
-        <td>${esc(v.version || '—')}</td>
-        <td>${esc(v.filename)}</td>
-        <td>${esc(v.buildDate || '—')}</td>
-        <td>${(v.size / 1024 / 1024).toFixed(2)} MB</td>
-        <td>${fmtTime(v.uploadedAt)}</td>
-        <td>${esc(v.uploadedBy || '—')}</td>
-        <td><a class="btn small" href="${esc(v.downloadPath)}" target="_blank" rel="noopener">下载</a></td>
-      </tr>`).join('');
-    const historyInfo = versions.length
-      ? `<div class="tablewrap"><table><thead><tr><th>版本</th><th>文件名</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th><th>操作</th></tr></thead><tbody>${historyRows}</tbody></table></div>`
-      : '<div class="small muted">暂无历史版本。上传新版本后，旧版本会保留在这里。</div>';
-    return `<div class="card" id="client-package-${p.key}">
-      <div class="pagehead" style="margin-bottom:6px"><h2>${esc(p.label)}</h2><span class="note">${esc(p.note)}</span></div>
-      <h3 style="font-size:15px;margin-bottom:10px">当前下载文件</h3>
+    : `<div class="empty">尚未上传 ${esc(active.label)}安装包。</div>`;
+  const downloadButton = pkg
+    ? `<a class="btn primary" href="${esc(active.link)}" target="_blank" rel="noopener">下载最新 ${esc(active.label)}</a>`
+    : `<span class="btn" style="opacity:.45">尚未发布</span>`;
+  const historyRows = versions.map(v => `<tr>
+      <td>${esc(v.version || '—')}</td>
+      <td>${esc(v.filename)}</td>
+      <td>${esc(v.buildDate || '—')}</td>
+      <td>${(v.size / 1024 / 1024).toFixed(2)} MB</td>
+      <td>${fmtTime(v.uploadedAt)}</td>
+      <td>${esc(v.uploadedBy || '—')}</td>
+      <td><a class="btn small" href="${esc(v.downloadPath)}" target="_blank" rel="noopener">下载</a></td>
+    </tr>`).join('');
+  const historyInfo = versions.length
+    ? `<div class="tablewrap"><table><thead><tr><th>版本</th><th>文件名</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th><th>操作</th></tr></thead><tbody>${historyRows}</tbody></table></div>`
+    : '<div class="small muted">暂无历史版本。上传新版本后，旧版本会保留在这里。</div>';
+
+  $('#main').innerHTML = `
+    <div class="pagehead"><h2>客户端下载</h2><span class="note">按平台查看最新版和历史版本</span><span class="grow"></span>
+      <button class="btn primary" id="client-upload-open">上传新版本</button></div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">${tabs}</div>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <h3 style="font-size:15px">当前最新版本</h3><span class="small muted">${esc(active.note)}</span>
+      </div>
       ${packageInfo}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px">
         ${downloadButton}
-        <button class="btn" id="cp-${p.key}-copy-url" data-copy-client-url="${esc(link)}">复制公开下载链接</button>
+        <button class="btn" id="copy-client-url" data-copy-client-url="${esc(link)}">复制公开下载链接</button>
       </div>
       <label class="fld" style="margin-top:14px"><span>公开下载链接（无需管理员登录）</span>
-        <input type="text" id="cp-${p.key}-url" readonly value="${esc(link)}">
+        <input type="text" id="client-download-url" readonly value="${esc(link)}">
       </label>
-      <h3 style="font-size:15px;margin:16px 0 10px">上传 / 替换 ${esc(p.label)}（旧版自动保留）</h3>
-      <label class="fld"><span>版本号（必填）</span><input type="text" id="cp-${p.key}-version" value="${esc(pkg ? pkg.version : '')}" placeholder="例如 1.5.5"></label>
-      <label class="fld"><span>构建日期（选填）</span><input type="text" id="cp-${p.key}-build-date" value="${esc(pkg ? pkg.buildDate : '')}" placeholder="例如 2026-12-27"></label>
-      <label class="fld"><span>${esc(p.label)} ${esc(p.ext)} 文件（最大 256 MB）</span><input type="file" id="cp-${p.key}-file" accept="${esc(p.accept)}"></label>
-      <button class="btn primary" id="cp-${p.key}-upload">上传并替换</button>
-      <details style="margin-top:16px">
-        <summary style="cursor:pointer;font-weight:600">历史版本（${versions.length}）</summary>
-        <div style="margin-top:10px">${historyInfo}</div>
-      </details>
-    </div>`;
-  }).join('');
-  $('#main').innerHTML = `
-    <div class="pagehead"><h2>客户端下载</h2><span class="note">管理员上传或替换 Windows / macOS 客户端；公开链接指向最新版，旧版保留在历史版本中</span></div>
-    ${cards}
-    <div class="hint">上传新版本后，对应平台的公开链接会指向新版本，旧版本自动保留在历史版本列表。相同版本号再次上传会替换该版本记录。这里只发布客户端安装包，不要上传服务端部署包、数据库或密钥。</div>`;
-  $$('[data-copy-client-url]').forEach(btn => btn.addEventListener('click', async () => {
-    const link = btn.dataset.copyClientUrl;
+    </div>
+    <div class="card">
+      <h3 style="font-size:15px;margin-bottom:10px">历史版本（${versions.length}）</h3>
+      ${historyInfo}
+    </div>
+    <div class="hint">公开下载链接始终指向当前最新版本。上传新版本后旧版本会保留在历史版本，可按需单独下载；相同版本号再次上传会替换该版本记录。</div>`;
+
+  $$('[data-client-platform]').forEach(btn => btn.addEventListener('click', () => {
+    loadClientDownload(btn.dataset.clientPlatform).catch(e => toast(e.message || String(e), true));
+  }));
+  $('#copy-client-url').addEventListener('click', async () => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(link);
       else prompt('公开下载链接', link);
       toast('下载链接已复制');
     } catch (e) { prompt('公开下载链接', link); }
-  }));
-  platforms.forEach(p => {
-    const uploadBtn = $(`#cp-${p.key}-upload`);
-    uploadBtn.addEventListener('click', async () => {
-      const file = $(`#cp-${p.key}-file`).files[0];
-      if (!file) { toast(`请选择 ${p.label}${p.ext} 文件`, true); return; }
-      if (!file.name.toLowerCase().endsWith(p.ext)) { toast(`请选择 ${p.ext} 文件`, true); return; }
-      if (file.size > 256 * 1024 * 1024) { toast('文件不能超过 256 MB', true); return; }
-      const version = $(`#cp-${p.key}-version`).value.trim();
-      if (!version) { toast('请填写版本号', true); return; }
-      uploadBtn.disabled = true;
-      uploadBtn.textContent = '上传中…';
+  });
+  $('#client-upload-open').addEventListener('click', () => openClientUploadDialog(active));
+}
+
+function openClientUploadDialog(platform) {
+  openModal(`上传 ${platform.label}新版本`, `
+    <label class="fld"><span>版本号（必填）</span><input type="text" id="cu-version" placeholder="例如 1.5.6"></label>
+    <label class="fld"><span>构建日期（选填）</span><input type="text" id="cu-build-date" placeholder="例如 2026-12-28"></label>
+    <label class="fld"><span>${esc(platform.label)} ${esc(platform.ext)} 文件（最大 256 MB）</span><input type="file" id="cu-file" accept="${esc(platform.accept)}"></label>
+    <div class="small muted">上传后会成为当前最新版本，旧版本保留在历史版本中；相同版本号会替换该版本记录。</div>`,
+    async (wrap) => {
+      const version = $('#cu-version', wrap).value.trim();
+      if (!version) throw new Error('请填写版本号');
+      const file = $('#cu-file', wrap).files[0];
+      if (!file) throw new Error(`请选择 ${platform.label}${platform.ext} 文件`);
+      if (!file.name.toLowerCase().endsWith(platform.ext)) throw new Error(`请选择 ${platform.ext} 文件`);
+      if (file.size > 256 * 1024 * 1024) throw new Error('文件不能超过 256 MB');
+      const saveBtn = $('#modal-save', wrap);
+      saveBtn.textContent = '上传中…';
       try {
         const buf = await file.arrayBuffer();
-        const r = await fetch(`/api/admin/client-packages/${p.key}`, {
+        const r = await fetch(`/api/admin/client-packages/${platform.key}`, {
           method: 'POST',
           headers: {
             'Authorization': 'Bearer ' + S.token,
-            'Content-Type': p.content,
+            'Content-Type': platform.content,
             'X-Package-Filename': encodeURIComponent(file.name),
             'X-Package-Version': encodeURIComponent(version),
-            'X-Package-Build-Date': encodeURIComponent($(`#cp-${p.key}-build-date`).value.trim()),
+            'X-Package-Build-Date': encodeURIComponent($('#cu-build-date', wrap).value.trim()),
           },
           body: buf,
         });
@@ -668,15 +681,13 @@ async function loadClientDownload() {
           throw new Error('登录已过期，请重新登录');
         }
         if (!r.ok) throw new Error((data && data.error) ? data.error : ('上传失败 HTTP ' + r.status));
-        toast(`${p.label}安装包已更新`);
+        S.clientPlatform = platform.key;
+        toast(`${platform.label} ${version} 已发布`);
         await switchTab('download');
-      } catch (e) {
-        toast(e.message || String(e), true);
-        uploadBtn.disabled = false;
-        uploadBtn.textContent = '上传并替换';
+      } finally {
+        saveBtn.textContent = '上传并发布';
       }
-    });
-  });
+    }, '上传并发布');
 }
 
 /* ------------------------------ 启动 ------------------------------ */
