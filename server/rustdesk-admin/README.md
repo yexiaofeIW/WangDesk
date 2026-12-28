@@ -37,6 +37,10 @@
 
 `server.py` 启动时会读取同目录下可选的 `admin.env`（只加载 `RD_*` 变量），方便 systemd 未设置 `EnvironmentFile` 时配置；已存在的环境变量优先。
 
+### 管理后台仅限局域网
+
+设置 `RD_ADMIN_LAN_ONLY=1` 后，管理页面、管理员登录相关接口和 `/api/admin/*` 只允许来自 `RD_ADMIN_LAN_CIDRS` 的客户端访问（默认 `192.168.5.0/24`，loopback 始终允许）。`/api/client/*`、`/api/heartbeat`、`/api/sysinfo` 和 `/download/client` 不受影响，家里的定制客户端仍可登录和远控。
+
 ## 设备权限
 
 - `/api/client/devices` 只返回 `devices.owner` 等于当前**登录用户名**的设备，管理员账号也一样。

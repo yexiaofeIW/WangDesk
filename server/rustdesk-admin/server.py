@@ -16,6 +16,7 @@ import argparse
 import base64
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -74,6 +75,44 @@ def load_env_file(path: Path) -> None:
         key = key.strip()
         if key.startswith("RD_"):
             os.environ.setdefault(key, value.strip().strip('"').strip("'"))
+
+
+ADMIN_LAN_ONLY_PATHS = {
+    "/api/login",
+    "/api/login-options",
+    "/api/logout",
+    "/api/currentUser",
+}
+
+
+def is_admin_surface(path: str) -> bool:
+    if path.startswith("/api/"):
+        return path.startswith("/api/admin/") or path in ADMIN_LAN_ONLY_PATHS
+    return True
+
+
+def admin_access_allowed(client_ip: str) -> bool:
+    enabled = os.environ.get("RD_ADMIN_LAN_ONLY", "").strip().lower()
+    if enabled not in ("1", "true", "yes", "on"):
+        return True
+    try:
+        ip = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    if ip.is_loopback:
+        return True
+    for part in os.environ.get("RD_ADMIN_LAN_CIDRS", "192.168.5.0/24").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            if ip in ipaddress.ip_network(part, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def hash_password(password: str) -> str:
@@ -596,6 +635,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.download_client_package(platform)
                 else:
                     self.json(405, {"error": "method not allowed"})
+                return
+            if is_admin_surface(path) and not admin_access_allowed(self.client_address[0]):
+                self.json(403, {"error": "admin access is restricted to the local network"})
                 return
             if path.startswith("/api/"):
                 if not self.route_api(method, path, qs):

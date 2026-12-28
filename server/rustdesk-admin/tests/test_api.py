@@ -499,6 +499,28 @@ def main():
     st, _ = c.req("POST", "/api/currentUser", {})
     check("token invalid after logout", st == 401)
 
+    old_lan_only = os.environ.get("RD_ADMIN_LAN_ONLY")
+    old_lan_cidrs = os.environ.get("RD_ADMIN_LAN_CIDRS")
+    try:
+        os.environ["RD_ADMIN_LAN_ONLY"] = "1"
+        os.environ["RD_ADMIN_LAN_CIDRS"] = "192.168.5.0/24"
+        check("LAN admin access allowed", mod.admin_access_allowed("192.168.5.20"))
+        check("loopback admin access allowed", mod.admin_access_allowed("127.0.0.1"))
+        check("public admin access blocked", not mod.admin_access_allowed("203.0.113.10"))
+        check("admin page classified as admin surface", mod.is_admin_surface("/"))
+        check("admin API classified as admin surface", mod.is_admin_surface("/api/admin/summary"))
+        check("managed client API remains public", not mod.is_admin_surface("/api/client/login"))
+        check("heartbeat remains public", not mod.is_admin_surface("/api/heartbeat"))
+    finally:
+        if old_lan_only is None:
+            os.environ.pop("RD_ADMIN_LAN_ONLY", None)
+        else:
+            os.environ["RD_ADMIN_LAN_ONLY"] = old_lan_only
+        if old_lan_cidrs is None:
+            os.environ.pop("RD_ADMIN_LAN_CIDRS", None)
+        else:
+            os.environ["RD_ADMIN_LAN_CIDRS"] = old_lan_cidrs
+
     srv.shutdown()
     srv.server_close()
     db.conn.close()
