@@ -454,6 +454,38 @@ def main():
     st, downloaded, hdr = c.raw_req("GET", "/download/client", token="")
     check("windows download unchanged after macos upload",
           st == 200 and downloaded == package_bytes)
+
+    new_zbuf = io.BytesIO()
+    with zipfile.ZipFile(new_zbuf, "w") as zf:
+        zf.writestr("rustdesk.exe", b"test-client-binary-v2")
+    new_package_bytes = new_zbuf.getvalue()
+    new_headers = {
+        "Content-Type": "application/zip",
+        "X-Package-Filename": "rustdesk-1.5.6-windows.zip",
+        "X-Package-Version": "1.5.6",
+        "X-Package-Build-Date": "2026-12-28",
+    }
+    st, _body, _hdr = c.raw_req("POST", "/api/admin/client-packages/windows",
+                                data=new_package_bytes,
+                                headers={**new_headers, "X-Package-Version": ""})
+    check("windows client package requires version", st == 400)
+    st, payload, _hdr = c.raw_req("POST", "/api/admin/client-packages/windows",
+                                  data=new_package_bytes, headers=new_headers)
+    check("new windows client package uploaded", st == 200)
+    st, body = c.req("GET", "/api/admin/client-packages")
+    latest = body["packages"]["windows"]
+    history = body["history"]["windows"]
+    check("new version becomes latest and old version is retained",
+          latest["version"] == "1.5.6" and len(history) == 1
+          and history[0]["version"] == "1.5.5"
+          and history[0]["sha256"] == hashlib.sha256(package_bytes).hexdigest())
+    st, downloaded, _hdr = c.raw_req("GET", "/download/client", token="")
+    check("latest download points to new package", st == 200 and downloaded == new_package_bytes)
+    st, old_downloaded, _hdr = c.raw_req("GET", history[0]["downloadPath"], token="")
+    check("historical version has a public download", st == 200 and old_downloaded == package_bytes)
+    st, body = c.req("GET", "/api/admin/client-package")
+    check("legacy latest package endpoint follows new version",
+          st == 200 and body["package"]["version"] == "1.5.6")
     st, body = c.req("GET", "/api/admin/audit?limit=50")
     check("client package upload audited",
           "client_package_upload" in [r["action"] for r in body["audit"]])

@@ -59,13 +59,16 @@
 ## 客户端下载
 
 - 管理台左侧“客户端下载”页分别提供 Windows 和 macOS 两个发布位置；macOS 未上传时显示“尚未发布”，不影响 Windows。
-- `GET /api/admin/client-packages` 返回每个平台的当前包信息（版本、构建日期、大小和 SHA-256）；macOS 的值为 `null` 表示尚未上传。
-- `POST /api/admin/client-packages/<windows|macos>` 上传包本体（最大 256 MB），可选请求头
+- 每个平台保留多个版本：`GET /api/admin/client-packages` 返回 `packages`（当前最新版本）和
+  `history`（旧版本列表，按上传时间倒序）；macOS 当前版本为 `null` 表示尚未上传。
+- `POST /api/admin/client-packages/<windows|macos>` 上传包本体（最大 256 MB），需要携带
   `X-Package-Filename`（URL 编码）、`X-Package-Version`、`X-Package-Build-Date`。
   Windows 只接受包含 `rustdesk.exe` 的有效 zip；macOS 只接受 `.dmg`。
-- 公开下载地址：Windows 为 `GET /download/client`，macOS 为 `GET /download/client/macos`，均不需要管理员登录。
+- 上传新版本后旧版本和文件继续保留；同一平台、同一版本号再次上传会替换该版本记录。
+  公开下载地址：Windows 为 `GET /download/client`，macOS 为 `GET /download/client/macos`，均不需要管理员登录；
+  历史版本使用返回信息里的 `downloadPath`（`GET /download/client/version/<id>`）。
 - 旧的 `GET /api/admin/client-package`、`POST /api/admin/client-package` 保留为 Windows 平台的兼容入口。
-- 文件默认保存到数据库同级的 `client-downloads/`（`rustdesk-windows.zip`、`rustdesk-macos.dmg`），可用 `--download-dir` 指定目录。
+- 文件默认保存到数据库同级的 `client-downloads/`（按平台和内容哈希命名），可用 `--download-dir` 指定目录。
   这里只放客户端，不放服务端部署包或密钥。
 
 ## 客户端主页与设置

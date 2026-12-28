@@ -197,17 +197,20 @@ CREATE TABLE IF NOT EXISTS ab_tags (
     color INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (book_guid, name)
 );
-CREATE TABLE IF NOT EXISTS client_packages (
-    platform TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS client_package_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform TEXT NOT NULL,
     filename TEXT NOT NULL,
     stored_name TEXT NOT NULL,
-    version TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL,
     build_date TEXT NOT NULL DEFAULT '',
     size INTEGER NOT NULL,
     sha256 TEXT NOT NULL,
     uploaded_at INTEGER NOT NULL,
     uploaded_by TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_client_package_versions_platform
+    ON client_package_versions(platform, uploaded_at DESC, id DESC);
 """
 
 
@@ -227,24 +230,32 @@ class Database:
         self.ensure_system_records()
 
     def _migrate_client_packages(self):
-        old = self.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='client_package'"
-        ).fetchone()
-        if not old:
-            return
-        row = self.conn.execute(
-            "SELECT * FROM client_package WHERE id=1"
-        ).fetchone()
-        if row:
-            self.conn.execute(
-                "INSERT OR IGNORE INTO client_packages"
-                "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
-                ("windows", row["filename"], row["stored_name"], row["version"],
-                 row["build_date"], row["size"], row["sha256"], row["uploaded_at"],
-                 row["uploaded_by"]),
-            )
-        self.conn.execute("DROP TABLE client_package")
+        legacy = (
+            ("client_package", "SELECT *, 'windows' AS platform FROM client_package WHERE id=1"),
+            ("client_packages", "SELECT * FROM client_packages"),
+        )
+        for table, sql in legacy:
+            old = self.conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+            if not old:
+                continue
+            for row in self.conn.execute(sql).fetchall():
+                known = self.conn.execute(
+                    "SELECT 1 FROM client_package_versions "
+                    "WHERE platform=? AND filename=? AND version=? AND sha256=?",
+                    (row["platform"], row["filename"], row["version"], row["sha256"]),
+                ).fetchone()
+                if not known:
+                    self.conn.execute(
+                        "INSERT INTO client_package_versions"
+                        "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
+                        "VALUES(?,?,?,?,?,?,?,?,?)",
+                        (row["platform"], row["filename"], row["stored_name"], row["version"],
+                         row["build_date"], row["size"], row["sha256"], row["uploaded_at"],
+                         row["uploaded_by"]),
+                    )
+            self.conn.execute("DROP TABLE " + table)
 
     def q(self, sql: str, args=()):
         with self.lock:
@@ -551,6 +562,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.download_client_package("windows")
                 else:
                     self.json(405, {"error": "method not allowed"})
+                return
+            if path.startswith("/download/client/version/"):
+                version_id = path.rsplit("/", 1)[-1]
+                if method != "GET":
+                    self.json(405, {"error": "method not allowed"})
+                elif not version_id.isdigit():
+                    self.json(404, {"error": "client version not found"})
+                else:
+                    self.download_client_package_version(int(version_id))
                 return
             if path.startswith("/download/client/"):
                 platform = path.rsplit("/", 1)[-1].lower()
@@ -1711,14 +1731,28 @@ class Handler(BaseHTTPRequestHandler):
         self.json(200, {"audit": rows})
 
     # ---- client packages ----
-    def _client_package_row(self, platform: str = "windows"):
-        return self.db.one("SELECT * FROM client_packages WHERE platform=?", (platform,))
+    def _client_package_rows(self, platform: str = "windows"):
+        return self.db.q(
+            "SELECT * FROM client_package_versions WHERE platform=? "
+            "ORDER BY uploaded_at DESC, id DESC",
+            (platform,),
+        )
 
-    def _client_package_view(self, row):
+    def _client_package_row(self, platform: str = "windows"):
+        rows = self._client_package_rows(platform)
+        return rows[0] if rows else None
+
+    def _client_package_view(self, row, latest: bool = False):
         if not row:
             return None
         platform = row["platform"]
+        if latest:
+            download_path = "/download/client" if platform == "windows" \
+                else "/download/client/" + platform
+        else:
+            download_path = "/download/client/version/" + str(row["id"])
         return {
+            "id": row["id"],
             "platform": platform,
             "filename": row["filename"],
             "version": row["version"],
@@ -1727,20 +1761,26 @@ class Handler(BaseHTTPRequestHandler):
             "sha256": row["sha256"],
             "uploadedAt": row["uploaded_at"],
             "uploadedBy": row["uploaded_by"],
-            "downloadPath": "/download/client" if platform == "windows"
-                else "/download/client/" + platform,
+            "downloadPath": download_path,
         }
 
     def _client_package_payload(self):
-        return {"packages": {
-            p: self._client_package_view(self._client_package_row(p))
-            for p in CLIENT_PLATFORMS
-        }}
+        packages = {}
+        history = {}
+        for p in CLIENT_PLATFORMS:
+            rows = self._client_package_rows(p)
+            packages[p] = self._client_package_view(rows[0], latest=True) if rows else None
+            history[p] = [
+                self._client_package_view(row)
+                for row in rows[1:]
+            ] if rows else []
+        return {"packages": packages, "history": history}
 
     def admin_client_package_get(self):
         if not self.require_admin():
             return
-        self.json(200, {"package": self._client_package_view(self._client_package_row())})
+        self.json(200, {"package": self._client_package_view(
+            self._client_package_row(), latest=True)})
 
     def admin_client_packages_get(self):
         if not self.require_admin():
@@ -1784,9 +1824,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(400, {"error": "请上传 macOS 客户端 .dmg 文件"})
         version = unquote(self.headers.get("X-Package-Version") or "").strip()[:64]
         build_date = unquote(self.headers.get("X-Package-Build-Date") or "").strip()[:32]
+        if not version:
+            return self.json(400, {"error": "请填写版本号"})
 
         self.server.download_dir.mkdir(parents=True, exist_ok=True)
-        stored_name = default_name
+        digest = hashlib.sha256(body).hexdigest()
+        ext = ".dmg" if platform == "macos" else ".zip"
+        stored_name = "%s-%s%s" % (platform, digest[:16], ext)
         target = self.server.download_dir / stored_name
         tmp = target.with_name(stored_name + ".uploading")
         try:
@@ -1802,26 +1846,49 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
-        digest = hashlib.sha256(body).hexdigest()
         uploaded_at = now_ts()
-        self.db.exec(
-            "INSERT OR REPLACE INTO client_packages"
-            "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
-            "VALUES(?,?,?,?,?,?,?,?,?)",
-            (platform, filename, stored_name, version, build_date, n, digest,
-             uploaded_at, u["username"]),
+        existing = self.db.one(
+            "SELECT id FROM client_package_versions WHERE platform=? AND version=?",
+            (platform, version),
         )
+        if existing:
+            self.db.exec(
+                "UPDATE client_package_versions SET filename=?, stored_name=?, "
+                "build_date=?, size=?, sha256=?, uploaded_at=?, uploaded_by=? WHERE id=?",
+                (filename, stored_name, build_date, n, digest, uploaded_at,
+                 u["username"], existing["id"]),
+            )
+        else:
+            self.db.exec(
+                "INSERT INTO client_package_versions"
+                "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
+                "VALUES(?,?,?,?,?,?,?,?,?)",
+                (platform, filename, stored_name, version, build_date, n, digest,
+                 uploaded_at, u["username"]),
+            )
         self.db.audit(
             u["username"], "client_package_upload", filename,
             "%s · %s · %d bytes" % (platform, version or "-", n), self.client_address[0],
         )
-        self.json(200, {"package": self._client_package_view(self._client_package_row(platform))})
+        self.json(200, {"package": self._client_package_view(
+            self._client_package_row(platform), latest=True)})
 
     def download_client_package(self, platform: str = "windows"):
         row = self._client_package_row(platform)
         if not row:
             label = "macOS" if platform == "macos" else "Windows"
             return self.json(404, {"error": label + " 客户端安装包尚未上传"})
+        self._send_client_package(row)
+
+    def download_client_package_version(self, version_id: int):
+        row = self.db.one(
+            "SELECT * FROM client_package_versions WHERE id=?", (version_id,)
+        )
+        if not row:
+            return self.json(404, {"error": "客户端历史版本不存在"})
+        self._send_client_package(row)
+
+    def _send_client_package(self, row):
         target = self.server.download_dir / row["stored_name"]
         if not target.is_file():
             return self.json(404, {"error": "客户端安装包文件不存在"})
@@ -1837,7 +1904,7 @@ class Handler(BaseHTTPRequestHandler):
         )
         self.send_response(200)
         self.send_header("Content-Type",
-                         "application/x-apple-diskimage" if platform == "macos"
+                         "application/x-apple-diskimage" if row["platform"] == "macos"
                          else "application/zip")
         self.send_header("Content-Length", str(size))
         self.send_header("Content-Disposition", disposition)
