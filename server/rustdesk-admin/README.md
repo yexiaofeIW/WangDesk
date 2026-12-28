@@ -35,6 +35,8 @@
 | `RD_CLIENT_PUBLIC_KEY_FILE` | 公钥文件路径，默认 `/var/lib/rustdesk-server/id_ed25519.pub` |
 | `RD_CLIENT_SERVER_NAME` | 登录页显示的服务端名称，可选 |
 
+`server.py` 启动时会读取同目录下可选的 `admin.env`（只加载 `RD_*` 变量），方便 systemd 未设置 `EnvironmentFile` 时配置；已存在的环境变量优先。
+
 ## 设备权限
 
 - `/api/client/devices` 只返回 `devices.owner` 等于当前**登录用户名**的设备，管理员账号也一样。

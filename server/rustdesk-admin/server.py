@@ -61,6 +61,21 @@ def now_ts() -> int:
     return int(time.time())
 
 
+def load_env_file(path: Path) -> None:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("RD_"):
+            os.environ.setdefault(key, value.strip().strip('"').strip("'"))
+
+
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), PBKDF2_ROUNDS)
@@ -2140,6 +2155,7 @@ def cmd_setpassword(args):
 
 
 def main(argv=None):
+    load_env_file(Path(__file__).resolve().parent / "admin.env")
     p = argparse.ArgumentParser(description="RustDesk OSS admin server")
     sub = p.add_subparsers(dest="cmd")
     r = sub.add_parser("run")
