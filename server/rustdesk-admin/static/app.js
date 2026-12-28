@@ -56,6 +56,28 @@ function toast(msg, bad = false) {
   setTimeout(() => el.remove(), 3200);
 }
 
+async function copyText(text) {
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  const input = document.createElement('textarea');
+  input.value = text;
+  input.setAttribute('readonly', '');
+  input.style.position = 'fixed';
+  input.style.left = '-9999px';
+  document.body.appendChild(input);
+  input.focus();
+  input.select();
+  input.setSelectionRange(0, input.value.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) {}
+  input.remove();
+  return ok;
+}
+
 function fmtTime(ts) {
   if (!ts) return '—';
   const d = new Date(ts * 1000);
@@ -533,11 +555,8 @@ async function loadInvites() {
   });
   $$('[data-invite-copy]').forEach(b => b.addEventListener('click', async () => {
     const code = b.dataset.inviteCopy;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(code);
-      else prompt('邀请码', code);
-      toast('邀请码已复制');
-    } catch (e) { prompt('邀请码', code); }
+    if (await copyText(code)) toast('邀请码已复制');
+    else prompt('邀请码', code);
   }));
   $$('[data-invite-revoke]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm('确定撤销这个邀请码吗？撤销后将不能再用于注册。')) return;
@@ -636,11 +655,8 @@ async function loadClientDownload(platform = null) {
     loadClientDownload(btn.dataset.clientPlatform).catch(e => toast(e.message || String(e), true));
   }));
   $('#copy-client-url').addEventListener('click', async () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(link);
-      else prompt('公开下载链接', link);
-      toast('下载链接已复制');
-    } catch (e) { prompt('公开下载链接', link); }
+    if (await copyText(link)) toast('下载链接已复制');
+    else prompt('公开下载链接', link);
   });
   $('#client-upload-open').addEventListener('click', () => openClientUploadDialog(active));
 }
