@@ -498,6 +498,10 @@ def main():
         "DELETE", f"/api/admin/client-packages/windows/{history[0]['id']}", token=""
     )
     check("client package delete requires admin", st == 401)
+    st, _body = c2.req(
+        "DELETE", f"/api/admin/client-packages/windows/{history[0]['id']}"
+    )
+    check("normal user cannot delete client package", st == 403)
     st, _body = c.req(
         "DELETE", f"/api/admin/client-packages/windows/{latest['id']}"
     )
