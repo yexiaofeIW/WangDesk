@@ -388,7 +388,8 @@ def main():
         st, body = c.req("POST", "/api/client/dingtalk/login/start")
         check("dingtalk login start creates QR URL",
               st == 200 and body["authorizeUrl"].startswith("https://login.dingtalk.com/oauth2/auth?")
-              and "scope=openid%20corpid" in body["authorizeUrl"])
+              and "scope=openid%20corpid" in body["authorizeUrl"]
+              and "corpId=ding-test-corp" in body["authorizeUrl"])
         dt_state = body["state"]
         dt_poll = body["pollToken"]
         st, body = c.req("GET", f"/api/client/dingtalk/poll?state={dt_state}&pollToken={dt_poll}")

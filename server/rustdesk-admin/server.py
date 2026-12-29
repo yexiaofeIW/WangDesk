@@ -165,6 +165,7 @@ def dingtalk_authorize_url(config, state: str) -> str:
             "response_type": "code",
             "client_id": config["clientId"],
             "scope": "openid corpid",
+            "corpId": config["corpId"],
             "state": state,
             "prompt": "consent",
         },
