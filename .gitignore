@@ -17,6 +17,8 @@ cert.pfx
 *png
 *svg
 *jpg
+# Brand icons loaded at runtime.
+!flutter/assets/icon.png
 sciter.dll
 **pdb
 src/bridge_generated.rs

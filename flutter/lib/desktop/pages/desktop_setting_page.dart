@@ -321,6 +321,12 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     );
     return Row(
       children: [
+        if (ManagedSession.instance.configured)
+          IconButton(
+            onPressed: () => DesktopTabPage.leaveSettings(),
+            icon: const Icon(Icons.arrow_back),
+            tooltip: translate('Back'),
+          ),
         if (isWeb)
           IconButton(
             onPressed: () {

@@ -62,6 +62,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
+    if (ManagedSession.instance.configured &&
+        !isIncomingOnly &&
+        !bind.isOutgoingOnly()) {
+      return _buildBlock(child: _buildCompactHome(context));
+    }
     return _buildBlock(
         child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,6 +76,134 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
       ],
     ));
+  }
+
+  Widget _buildCompactHome(BuildContext context) {
+    return Column(
+      children: [
+        _buildCompactDesktopSummary(context),
+        const Divider(height: 1),
+        Expanded(child: ConnectionPage(compact: true)),
+      ],
+    );
+  }
+
+  Widget _buildCompactDesktopSummary(BuildContext context) {
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Consumer<ServerModel>(
+        builder: (context, model, child) {
+          final textColor = Theme.of(context).textTheme.titleLarge?.color;
+          final subtleColor = textColor?.withOpacity(0.55) ?? Colors.grey;
+          final showOneTime = model.approveMode != 'click' &&
+              model.verificationMethod != kUsePermanentPassword;
+
+          copy(String text) {
+            Clipboard.setData(ClipboardData(text: text));
+            showToast(translate("Copied"));
+          }
+
+          compactAction(IconData icon, String tooltip, VoidCallback onTap) {
+            return Tooltip(
+              message: tooltip,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(icon, size: 18, color: subtleColor),
+                ),
+              ),
+            );
+          }
+
+          return Container(
+            padding: const EdgeInsets.fromLTRB(18, 5, 8, 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  translate("Your Desktop"),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 3),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onDoubleTap: () => copy(model.serverId.text),
+                  child: Row(
+                    children: [
+                      Text(
+                        "${translate('ID')}: ",
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          model.serverId.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Row(
+                  children: [
+                    Text(
+                      "${translate('One-time Password')}: ",
+                      style: TextStyle(fontSize: 13, color: subtleColor),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onDoubleTap: () => copy(model.serverPasswd.text),
+                        child: Text(
+                          model.serverPasswd.text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (showOneTime)
+                      compactAction(
+                        Icons.refresh,
+                        translate('Refresh Password'),
+                        () => bind.mainUpdateTemporaryPassword(),
+                      ),
+                    compactAction(
+                      Icons.edit,
+                      translate('Change Password'),
+                      () {
+                        if (ManagedSession.instance.configured &&
+                            !ManagedSession.instance.loggedIn) {
+                          showManagedLocalDeviceInfo(context);
+                        } else {
+                          DesktopSettingPage.switch2page(SettingsTabKey.safety);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildBlock({required Widget child}) {

@@ -4,7 +4,8 @@ import 'package:get/get.dart';
 
 import '../../common.dart';
 
-Widget getConnectionPageTitle(BuildContext context, bool isWeb) {
+Widget getConnectionPageTitle(BuildContext context, bool isWeb,
+    {double? fontSize}) {
   return Row(
     children: [
       Expanded(
@@ -16,7 +17,7 @@ Widget getConnectionPageTitle(BuildContext context, bool isWeb) {
             style: Theme.of(context)
                 .textTheme
                 .titleLarge
-                ?.merge(TextStyle(height: 1)),
+                ?.merge(TextStyle(height: 1, fontSize: fontSize)),
           ).marginOnly(right: 4),
           Tooltip(
             waitDuration: Duration(milliseconds: 300),

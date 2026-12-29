@@ -84,6 +84,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   void initState() {
     super.initState();
     if (ManagedSession.instance.configured) {
+      peerCardUiType.value = PeerUiType.list;
       gFFI.peerTabModel.setCurrentTab(ManagedSession.instance.loggedIn
           ? kManagedDevicesTabIndex
           : PeerTabIndex.recent.index);
@@ -178,6 +179,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   Widget _createSwitchBar(BuildContext context) {
     final model = Provider.of<PeerTabModel>(context);
     final isManaged = ManagedSession.instance.configured;
+    final compactManaged = isManaged;
     var counter = -1;
     return ReorderableListView(
         buildDefaultDragHandles: false,
@@ -216,19 +218,25 @@ class _PeerTabPageState extends State<PeerTabPage>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(model.tabIcon(t),
-                                      color: color, size: 26),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    model.tabTooltip(t),
-                                    style:
-                                        TextStyle(color: color, fontSize: 15),
-                                  ),
-                                  const SizedBox(width: 7),
+                                      color: color,
+                                      size: compactManaged ? 22 : 26),
+                                  if (!compactManaged) ...[
+                                    const SizedBox(width: 7),
+                                    Text(
+                                      model.tabTooltip(t),
+                                      style:
+                                          TextStyle(color: color, fontSize: 15),
+                                    ),
+                                    const SizedBox(width: 7),
+                                  ],
                                 ],
                               )
                             : Icon(model.tabIcon(t), color: color)
                                 .paddingSymmetric(horizontal: 4),
-                      ).paddingSymmetric(horizontal: 4),
+                      ).paddingOnly(
+                        left: compactManaged ? 2 : 4,
+                        right: compactManaged ? 14 : 4,
+                      ),
                       onTap: isOptionFixed(kOptionPeerTabIndex)
                           ? null
                           : () async {
@@ -673,9 +681,8 @@ class _PeerTabPageState extends State<PeerTabPage>
     if (ManagedSession.instance.loggedIn &&
         model.currentTab == kManagedDevicesTabIndex) {
       return [
-        const PeerSearchBar().marginOnly(right: 13),
+        const PeerSearchBar().marginOnly(right: 4),
         _managedDevicesRefreshAction(context),
-        PeerViewDropdown(),
       ];
     }
     return [
@@ -715,7 +722,6 @@ class _PeerTabPageState extends State<PeerTabPage>
       return [
         const PeerSearchBar().marginOnly(right: 13),
         _managedDevicesRefreshAction(context),
-        PeerViewDropdown(),
       ];
     }
     final screenWidth = MediaQuery.of(context).size.width;

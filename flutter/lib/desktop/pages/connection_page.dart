@@ -21,6 +21,7 @@ import '../../common/widgets/autocomplete.dart';
 import '../../managed/managed_gate.dart';
 import '../../managed/managed_session.dart';
 import '../../models/platform_model.dart';
+import '../../utils/multi_window_manager.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 
 class OnlineStatusWidget extends StatefulWidget {
@@ -191,7 +192,9 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget {
-  const ConnectionPage({Key? key}) : super(key: key);
+  final bool compact;
+
+  const ConnectionPage({Key? key, this.compact = false}) : super(key: key);
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
@@ -306,6 +309,7 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final compact = widget.compact;
     final managedLoggedOut =
         ManagedSession.instance.configured && !ManagedSession.instance.loggedIn;
     return Column(
@@ -320,22 +324,58 @@ class _ConnectionPageState extends State<ConnectionPage>
                 else
                   Flexible(child: _buildRemoteIDTextField(context)),
               ],
-            ).marginOnly(top: 22),
-            SizedBox(height: 12),
-            Divider().paddingOnly(right: 12),
+            ).marginOnly(top: compact ? 16 : 22),
+            SizedBox(height: compact ? 10 : 12),
+            Divider().paddingOnly(right: compact ? 0 : 12),
             Expanded(child: PeerTabPage()),
           ],
-        ).paddingOnly(left: 12.0)),
+        ).paddingOnly(left: compact ? 16.0 : 12.0, right: compact ? 16.0 : 0)),
         if (!isOutgoingOnly) const Divider(height: 1),
-        if (!isOutgoingOnly) OnlineStatusWidget()
+        if (!isOutgoingOnly)
+          compact ? _buildCompactFooter() : OnlineStatusWidget()
       ],
+    );
+  }
+
+  Widget _buildCompactFooter() {
+    final showInstall =
+        isWindows && !bind.isDisableInstallation() && !bind.mainIsInstalled();
+    return SizedBox(
+      height: 42,
+      child: Row(
+        children: [
+          const Expanded(child: OnlineStatusWidget()),
+          if (showInstall)
+            Padding(
+              padding: const EdgeInsets.only(right: 14),
+              child: SizedBox(
+                height: 26,
+                child: OutlinedButton(
+                  onPressed: () async {
+                    await rustDeskWinManager.closeAllSubWindows();
+                    bind.mainGotoInstall();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    minimumSize: const Size(0, 26),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: const TextStyle(fontSize: 14),
+                  ),
+                  child: Text(translate('Install')),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
   Widget _buildManagedLoggedOutControl(BuildContext context) {
     return Container(
-      width: 440,
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+      width: widget.compact ? double.infinity : 440,
+      padding: widget.compact
+          ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
+          : const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.all(Radius.circular(13)),
         border: Border.all(color: Theme.of(context).colorScheme.background),
@@ -424,15 +464,19 @@ class _ConnectionPageState extends State<ConnectionPage>
   /// Search for a peer.
   Widget _buildRemoteIDTextField(BuildContext context) {
     var w = Container(
-      width: 400 + 20 * 2,
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+      width: widget.compact ? double.infinity : 400 + 20 * 2,
+      padding: widget.compact
+          ? const EdgeInsets.fromLTRB(2, 16, 16, 14)
+          : const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(13)),
           border: Border.all(color: Theme.of(context).colorScheme.background)),
       child: Ink(
         child: Column(
           children: [
-            getConnectionPageTitle(context, false).marginOnly(bottom: 15),
+            getConnectionPageTitle(context, false,
+                    fontSize: widget.compact ? 17 : null)
+                .marginOnly(bottom: widget.compact ? 10 : 15),
             Row(
               children: [
                 Expanded(
@@ -499,9 +543,9 @@ class _ConnectionPageState extends State<ConnectionPage>
                           enableSuggestions: false,
                           keyboardType: TextInputType.visiblePassword,
                           focusNode: fieldFocusNode,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'WorkSans',
-                            fontSize: 22,
+                            fontSize: widget.compact ? 15 : 22,
                             height: 1.4,
                           ),
                           maxLines: 1,
@@ -513,8 +557,9 @@ class _ConnectionPageState extends State<ConnectionPage>
                               hintText: _idInputFocused.value
                                   ? null
                                   : translate('Enter Remote ID'),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 15, vertical: 13)),
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: widget.compact ? 8 : 15,
+                                  vertical: widget.compact ? 8 : 13)),
                           controller: fieldTextEditingController,
                           inputFormatters: [IDTextInputFormatter()],
                           onChanged: (v) {
@@ -593,29 +638,31 @@ class _ConnectionPageState extends State<ConnectionPage>
                     );
                   },
                 )),
-                const SizedBox(width: 8),
+                SizedBox(width: widget.compact ? 4 : 8),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   SizedBox(
-                    width: 84.0,
-                    height: 36.0,
+                    width: widget.compact ? 64.0 : 84.0,
+                    height: widget.compact ? 32.0 : 36.0,
                     child: ElevatedButton(
                       onPressed: () {
                         onConnect();
                       },
                       style: ElevatedButton.styleFrom(
                         padding: EdgeInsets.zero,
-                        textStyle: const TextStyle(fontSize: 15),
+                        textStyle:
+                            TextStyle(fontSize: widget.compact ? 13 : 15),
                       ),
                       child: Text(translate("Connect")),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  SizedBox(width: widget.compact ? 4 : 8),
                   Container(
-                    height: 36.0,
-                    width: 36.0,
+                    height: widget.compact ? 32.0 : 36.0,
+                    width: widget.compact ? 32.0 : 36.0,
                     decoration: BoxDecoration(
                       border: Border.all(color: Theme.of(context).dividerColor),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius:
+                          BorderRadius.circular(widget.compact ? 8 : 10),
                     ),
                     child: Center(
                       child: StatefulBuilder(
@@ -625,9 +672,11 @@ class _ConnectionPageState extends State<ConnectionPage>
                                 child: _menuOpen.value
                                     ? Transform.rotate(
                                         angle: pi,
-                                        child: Icon(IconFont.more, size: 18),
+                                        child: Icon(IconFont.more,
+                                            size: widget.compact ? 16 : 18),
                                       )
-                                    : Icon(IconFont.more, size: 18),
+                                    : Icon(IconFont.more,
+                                        size: widget.compact ? 16 : 18),
                                 onTapDown: (e) {
                                   offset = e.globalPosition;
                                 },

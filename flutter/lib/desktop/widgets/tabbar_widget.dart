@@ -241,6 +241,7 @@ class DesktopTab extends StatefulWidget {
   final bool showMinimize;
   final bool showMaximize;
   final bool showClose;
+  final bool hideTabList;
   final Widget Function(Widget pageView)? pageViewBuilder;
   // Right click tab menu
   final TabMenuBuilder? tabMenuBuilder;
@@ -267,6 +268,7 @@ class DesktopTab extends StatefulWidget {
     this.showMinimize = true,
     this.showMaximize = true,
     this.showClose = true,
+    this.hideTabList = false,
     this.pageViewBuilder,
     this.tabMenuBuilder,
     this.tail,
@@ -653,7 +655,12 @@ class _DesktopTabState extends State<DesktopTab>
                       child: Row(children: [
                         Offstage(
                           offstage: !showLogo,
-                          child: loadIcon(18),
+                          child: widget.hideTabList
+                              ? ClipRRect(
+                                  borderRadius: BorderRadius.circular(7),
+                                  child: loadIcon(28),
+                                )
+                              : loadIcon(18),
                         ),
                         Offstage(
                             offstage: !showTitle,
@@ -662,40 +669,42 @@ class _DesktopTabState extends State<DesktopTab>
                               style: TextStyle(fontSize: 13),
                             ).marginOnly(left: 2))
                       ]).marginOnly(
-                        left: 5,
-                        right: 10,
+                        left: widget.hideTabList ? 10 : 5,
+                        right: widget.hideTabList ? 4 : 10,
                       ),
                     ),
                     Expanded(
-                        child: Listener(
-                            // handle mouse wheel
-                            onPointerSignal: (e) {
-                              if (e is PointerScrollEvent) {
-                                final sc =
-                                    controller.state.value.scrollController;
-                                if (!sc.canScroll) return;
-                                _scrollDebounce.call(() {
-                                  double adjust = 2.5;
-                                  sc.animateTo(
-                                      sc.offset + e.scrollDelta.dy * adjust,
-                                      duration: Duration(milliseconds: 200),
-                                      curve: Curves.ease);
-                                });
-                              }
-                            },
-                            child: _ListView(
-                              controller: controller,
-                              invisibleTabKeys: invisibleTabKeys,
-                              tabBuilder: tabBuilder,
-                              tabMenuBuilder: tabMenuBuilder,
-                              labelGetter: labelGetter,
-                              maxLabelWidth: maxLabelWidth,
-                              selectedTabBackgroundColor:
-                                  selectedTabBackgroundColor,
-                              unSelectedTabBackgroundColor:
-                                  unSelectedTabBackgroundColor,
-                              selectedBorderColor: selectedBorderColor,
-                            ))),
+                        child: Offstage(
+                            offstage: widget.hideTabList,
+                            child: Listener(
+                                // handle mouse wheel
+                                onPointerSignal: (e) {
+                                  if (e is PointerScrollEvent) {
+                                    final sc =
+                                        controller.state.value.scrollController;
+                                    if (!sc.canScroll) return;
+                                    _scrollDebounce.call(() {
+                                      double adjust = 2.5;
+                                      sc.animateTo(
+                                          sc.offset + e.scrollDelta.dy * adjust,
+                                          duration: Duration(milliseconds: 200),
+                                          curve: Curves.ease);
+                                    });
+                                  }
+                                },
+                                child: _ListView(
+                                  controller: controller,
+                                  invisibleTabKeys: invisibleTabKeys,
+                                  tabBuilder: tabBuilder,
+                                  tabMenuBuilder: tabMenuBuilder,
+                                  labelGetter: labelGetter,
+                                  maxLabelWidth: maxLabelWidth,
+                                  selectedTabBackgroundColor:
+                                      selectedTabBackgroundColor,
+                                  unSelectedTabBackgroundColor:
+                                      unSelectedTabBackgroundColor,
+                                  selectedBorderColor: selectedBorderColor,
+                                )))),
                   ],
                 ))),
         // hide simulated action buttons when we in compatible ui mode, because of reusing system title bar.

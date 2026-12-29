@@ -17,6 +17,7 @@ import 'package:flutter_hbb/desktop/screen/desktop_remote_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_terminal_screen.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/managed/managed_session.dart';
+import 'package:flutter_hbb/managed/managed_window.dart';
 import 'package:flutter_hbb/mcp/mcp_manager.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -167,11 +168,9 @@ void runMainApp(bool startService) async {
     if (ManagedSession.instance.configured) {
       final currentSize =
           await windowManager.getSize(ignoreDevicePixelRatio: true);
-      final width = currentSize.width < 1000 ? 1000.0 : currentSize.width;
-      final height = currentSize.height < 720 ? 720.0 : currentSize.height;
-      if (width != currentSize.width || height != currentSize.height) {
+      if (currentSize.width > 460 || currentSize.height > 760) {
         await windowManager.setSize(
-          Size(width, height),
+          kManagedCompactWindowSize,
           ignoreDevicePixelRatio: true,
         );
         await windowManager.center();

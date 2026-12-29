@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -6,6 +8,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/managed/managed_gate.dart';
 import 'package:flutter_hbb/managed/managed_session.dart';
+import 'package:flutter_hbb/managed/managed_window.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
@@ -29,6 +32,7 @@ class DesktopTabPage extends StatefulWidget {
     }
     try {
       DesktopTabController tabController = Get.find<DesktopTabController>();
+      unawaited(enterManagedSettingsWindow());
       tabController.add(TabInfo(
           key: kTabLabelSettingPage,
           label: kTabLabelSettingPage,
@@ -41,6 +45,16 @@ class DesktopTabPage extends StatefulWidget {
     } catch (e) {
       debugPrintStack(label: '$e');
     }
+  }
+
+  static Future<void> leaveSettings() async {
+    final tabController = Get.find<DesktopTabController>();
+    final homeIndex = tabController.state.value.tabs
+        .indexWhere((tab) => tab.key == kTabLabelHomePage);
+    if (homeIndex >= 0) {
+      tabController.jumpTo(homeIndex);
+    }
+    await leaveManagedSettingsWindow();
   }
 }
 
@@ -79,8 +93,12 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
         _lastLoggedIn == session.loggedIn) {
       return;
     }
+    final wasLoggedIn = _lastLoggedIn;
     _lastConfigured = session.configured;
     _lastLoggedIn = session.loggedIn;
+    if (wasLoggedIn == true && !session.loggedIn) {
+      unawaited(leaveManagedSettingsWindow());
+    }
     _managedTabEpoch++;
     tabController.clear();
     if (session.configured) {
@@ -139,6 +157,7 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
             body: DesktopTab(
               key: ValueKey(_managedTabEpoch),
               controller: tabController,
+              hideTabList: session.configured,
               tail: Offstage(
                 offstage: !session.configured ||
                     !session.loggedIn ||

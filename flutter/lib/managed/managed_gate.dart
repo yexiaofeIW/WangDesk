@@ -60,16 +60,30 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return material.Dialog(
-      insetPadding: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: SizedBox(
-        width: 520,
-        height: 600,
-        child: _LoginForm(
-          startRegister: widget.startRegister,
-          onClose: () => Navigator.of(context).pop(),
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          headlineSmall: theme.textTheme.headlineSmall?.copyWith(fontSize: 20),
+          bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 14),
+          bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 12),
+          bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+          labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 14),
+        ),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: material.Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: SizedBox(
+          width: 330,
+          height: 450,
+          child: _LoginForm(
+            startRegister: widget.startRegister,
+            onClose: () => Navigator.of(context).pop(),
+          ),
         ),
       ),
     );
@@ -123,8 +137,6 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
     final theme = Theme.of(context);
     return _ManagedFormScaffold(
       children: [
-        Icon(Icons.dns_outlined, size: 54, color: MyTheme.accent),
-        const SizedBox(height: 18),
         Text(
           translate('Connect to server'),
           textAlign: TextAlign.center,
@@ -275,8 +287,6 @@ class _LoginFormState extends State<_LoginForm> {
     final session = ManagedSession.instance;
     return _ManagedFormScaffold(
       children: [
-        Icon(Icons.lock_outline, size: 54, color: MyTheme.accent),
-        const SizedBox(height: 18),
         Text(
           translate('Login'),
           textAlign: TextAlign.center,
@@ -474,8 +484,6 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
     return _ManagedFormScaffold(
       compact: true,
       children: [
-        Icon(Icons.person_add_alt_1_outlined, size: 42, color: MyTheme.accent),
-        const SizedBox(height: 10),
         Text(
           translate('Register account'),
           textAlign: TextAlign.center,
@@ -582,8 +590,6 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
     }
     return _ManagedFormScaffold(
       children: [
-        Icon(Icons.person_add_alt_1_outlined, size: 54, color: MyTheme.accent),
-        const SizedBox(height: 18),
         Text(
           translate('Register account'),
           textAlign: TextAlign.center,
@@ -660,7 +666,7 @@ class _ManagedFormScaffold extends StatelessWidget {
       color: Theme.of(context).colorScheme.surface,
       child: Center(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(compact ? 16 : 32),
+          padding: EdgeInsets.all(compact ? 12 : 22),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: Card(
@@ -673,10 +679,10 @@ class _ManagedFormScaffold extends StatelessWidget {
               ),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  32,
-                  compact ? 20 : 34,
-                  32,
+                  24,
                   compact ? 16 : 24,
+                  24,
+                  compact ? 12 : 16,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

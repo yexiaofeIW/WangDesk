@@ -142,6 +142,8 @@ class _PeerCardState extends State<_PeerCard>
         fontSize: 11,
         color: Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.6));
     final showNote = _showNote(peer);
+    final squareListTile =
+        !isPortrait && peerCardUiType.value == PeerUiType.list;
 
     return Row(
       mainAxisSize: MainAxisSize.max,
@@ -149,7 +151,7 @@ class _PeerCardState extends State<_PeerCard>
         Container(
             decoration: BoxDecoration(
               color: str2color('${peer.id}${peer.platform}', 0x7f),
-              borderRadius: isPortrait
+              borderRadius: isPortrait || squareListTile
                   ? BorderRadius.circular(_tileRadius)
                   : BorderRadius.only(
                       topLeft: Radius.circular(_tileRadius),
@@ -158,7 +160,7 @@ class _PeerCardState extends State<_PeerCard>
             ),
             alignment: Alignment.center,
             width: isPortrait ? 50 : 42,
-            height: isPortrait ? 50 : null,
+            height: isPortrait ? 50 : (squareListTile ? 42 : null),
             child: Stack(
               children: [
                 getPlatformImage(peer.platform, size: isPortrait ? 38 : 30)
