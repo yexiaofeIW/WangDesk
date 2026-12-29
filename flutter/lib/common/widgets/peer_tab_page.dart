@@ -83,6 +83,7 @@ class _PeerTabPageState extends State<PeerTabPage>
   @override
   void initState() {
     super.initState();
+    _peerSearchOpen.value = false;
     if (ManagedSession.instance.configured) {
       peerCardUiType.value = PeerUiType.list;
       gFFI.peerTabModel.setCurrentTab(ManagedSession.instance.loggedIn
@@ -171,6 +172,12 @@ class _PeerTabPageState extends State<PeerTabPage>
                 )),
               ),
             ).paddingOnly(right: stateGlobal.isPortrait.isTrue ? 0 : 12)),
+        Obx(() => _peerSearchOpen.value
+            ? const Padding(
+                padding: EdgeInsets.only(left: 2, right: 12, top: 4, bottom: 2),
+                child: _PeerSearchField(),
+              )
+            : const SizedBox.shrink()),
         _createPeersView(),
       ],
     );
@@ -839,105 +846,114 @@ class PeerSearchBar extends StatefulWidget {
   State<StatefulWidget> createState() => _PeerSearchBarState();
 }
 
-class _PeerSearchBarState extends State<PeerSearchBar> {
-  var drawer = false;
+final _peerSearchOpen = false.obs;
 
+class _PeerSearchBarState extends State<PeerSearchBar> {
   @override
   Widget build(BuildContext context) {
-    return drawer
-        ? _buildSearchBar()
+    return Obx(() => _peerSearchOpen.value
+        ? const SizedBox.shrink()
         : _hoverAction(
             context: context,
             toolTip: translate('Search'),
             padding: const EdgeInsets.only(right: 2),
             onTap: () {
-              setState(() {
-                drawer = true;
-              });
+              _peerSearchOpen.value = true;
             },
             child: Icon(
               Icons.search_rounded,
               color: Theme.of(context).hintColor,
-            ));
+            )));
+  }
+}
+
+class _PeerSearchField extends StatefulWidget {
+  const _PeerSearchField();
+
+  @override
+  State<_PeerSearchField> createState() => _PeerSearchFieldState();
+}
+
+class _PeerSearchFieldState extends State<_PeerSearchField> {
+  final _focusNode = FocusNode();
+  final _focused = false.obs;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(() {
+      _focused.value = _focusNode.hasFocus;
+    });
   }
 
-  Widget _buildSearchBar() {
-    RxBool focused = false.obs;
-    FocusNode focusNode = FocusNode();
-    focusNode.addListener(() {
-      focused.value = focusNode.hasFocus;
-      peerSearchTextController.selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: peerSearchTextController.value.text.length);
-    });
-    return Obx(() => Container(
-          width: stateGlobal.isPortrait.isTrue ? 150 : 200,
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.background,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.search_rounded,
-                      color: Theme.of(context).hintColor,
-                    ).marginSymmetric(horizontal: 4),
-                    Expanded(
-                      child: TextField(
-                        autofocus: true,
-                        controller: peerSearchTextController,
-                        onChanged: (searchText) {
-                          peerSearchText.value = searchText;
-                        },
-                        focusNode: focusNode,
-                        textAlign: TextAlign.start,
-                        maxLines: 1,
-                        cursorColor: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.color
-                            ?.withOpacity(0.5),
-                        cursorHeight: 18,
-                        cursorWidth: 1,
-                        style: const TextStyle(fontSize: 14),
-                        decoration: InputDecoration(
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 6),
-                          hintText:
-                              focused.value ? null : translate("Search ID"),
-                          hintStyle: TextStyle(
-                              fontSize: 14, color: Theme.of(context).hintColor),
-                          border: InputBorder.none,
-                          isDense: true,
-                        ),
-                      ).workaroundFreezeLinuxMint(),
-                    ),
-                    // Icon(Icons.close),
-                    IconButton(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 2),
-                      onPressed: () {
-                        setState(() {
-                          peerSearchTextController.clear();
-                          peerSearchText.value = "";
-                          drawer = false;
-                        });
-                      },
-                      icon: Tooltip(
-                          message: translate('Close'),
-                          child: Icon(
-                            Icons.close,
-                            color: Theme.of(context).hintColor,
-                          )),
-                    ),
-                  ],
-                ),
-              )
-            ],
-          ),
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(8);
+    final lightBorder = BorderSide(
+      color: theme.colorScheme.outline.withOpacity(0.45),
+    );
+    final focusBorder = BorderSide(color: MyTheme.accent, width: 1.5);
+    return Obx(() => SizedBox(
+          height: 34,
+          child: TextField(
+            autofocus: true,
+            controller: peerSearchTextController,
+            focusNode: _focusNode,
+            onChanged: (searchText) {
+              peerSearchText.value = searchText;
+            },
+            textAlign: TextAlign.start,
+            maxLines: 1,
+            cursorColor: theme.textTheme.titleLarge?.color?.withOpacity(0.5),
+            cursorHeight: 18,
+            cursorWidth: 1,
+            style: const TextStyle(fontSize: 14),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: theme.colorScheme.background,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              hintText: translate('Search'),
+              hintStyle: TextStyle(fontSize: 14, color: theme.hintColor),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: theme.hintColor,
+              ),
+              prefixIconConstraints:
+                  const BoxConstraints(minWidth: 32, minHeight: 32),
+              suffixIcon: IconButton(
+                tooltip: translate('Close'),
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: 28, height: 28),
+                iconSize: 18,
+                onPressed: () {
+                  peerSearchTextController.clear();
+                  peerSearchText.value = '';
+                  _peerSearchOpen.value = false;
+                },
+                icon: Icon(Icons.close, color: theme.hintColor),
+              ),
+              suffixIconConstraints:
+                  const BoxConstraints(minWidth: 28, minHeight: 28),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: _focused.value ? focusBorder : lightBorder,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: radius,
+                borderSide: focusBorder,
+              ),
+            ),
+          ).workaroundFreezeLinuxMint(),
         ));
   }
 }
