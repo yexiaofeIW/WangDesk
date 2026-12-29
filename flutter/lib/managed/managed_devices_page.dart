@@ -69,7 +69,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(0, 8, 12, 8),
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -151,7 +151,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
   Widget _buildDeviceCards(List<ManagedDevice> devices) {
     if (widget.viewType == 2) {
       return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
         itemCount: devices.length,
         itemBuilder: (context, index) => Padding(
           padding: EdgeInsets.only(top: index == 0 ? 0 : 3, bottom: 3),
@@ -164,7 +164,7 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
     }
     final cardHeight = widget.viewType == 0 ? 152.0 : 52.0;
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(0, 8, 12, 24),
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
       child: Wrap(
         spacing: 12,
         runSpacing: 6,

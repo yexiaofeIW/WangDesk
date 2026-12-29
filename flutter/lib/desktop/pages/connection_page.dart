@@ -324,12 +324,19 @@ class _ConnectionPageState extends State<ConnectionPage>
                 else
                   Flexible(child: _buildRemoteIDTextField(context)),
               ],
-            ).marginOnly(top: compact ? 10 : 22),
+            ).marginOnly(
+              top: compact ? 0 : 22,
+              left: compact ? 16 : 0,
+              right: compact ? 16 : 0,
+            ),
             SizedBox(height: compact ? 8 : 12),
-            Divider().paddingOnly(right: compact ? 0 : 12),
+            if (compact)
+              const Divider(height: 1)
+            else
+              Divider().paddingOnly(right: 12),
             Expanded(child: PeerTabPage()),
           ],
-        ).paddingOnly(left: compact ? 16.0 : 12.0, right: compact ? 16.0 : 0)),
+        ).paddingOnly(left: compact ? 0.0 : 12.0, right: 0)),
         if (!isOutgoingOnly) const Divider(height: 1),
         if (!isOutgoingOnly)
           compact ? _buildCompactFooter() : OnlineStatusWidget()
@@ -344,10 +351,15 @@ class _ConnectionPageState extends State<ConnectionPage>
       height: 42,
       child: Row(
         children: [
-          const Expanded(child: OnlineStatusWidget()),
+          const Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(left: 2),
+              child: OnlineStatusWidget(),
+            ),
+          ),
           if (showInstall)
             Padding(
-              padding: const EdgeInsets.only(right: 14),
+              padding: const EdgeInsets.only(right: 20),
               child: SizedBox(
                 height: 26,
                 child: OutlinedButton(
@@ -374,7 +386,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     return Container(
       width: widget.compact ? double.infinity : 440,
       padding: widget.compact
-          ? const EdgeInsets.fromLTRB(2, 12, 16, 10)
+          ? const EdgeInsets.fromLTRB(0, 8, 16, 10)
           : const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.all(Radius.circular(13)),
@@ -476,7 +488,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     var w = Container(
       width: widget.compact ? double.infinity : 400 + 20 * 2,
       padding: widget.compact
-          ? const EdgeInsets.fromLTRB(2, 12, 16, 10)
+          ? const EdgeInsets.fromLTRB(0, 8, 4, 10)
           : const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(13)),
@@ -485,7 +497,7 @@ class _ConnectionPageState extends State<ConnectionPage>
         child: Column(
           children: [
             getConnectionPageTitle(context, false,
-                    fontSize: widget.compact ? 17 : null)
+                    fontSize: widget.compact ? 15 : null)
                 .marginOnly(bottom: widget.compact ? 8 : 15),
             Row(
               children: [
@@ -651,7 +663,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                 SizedBox(width: widget.compact ? 4 : 8),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   SizedBox(
-                    width: widget.compact ? 64.0 : 84.0,
+                    width: widget.compact ? 56.0 : 72.0,
                     height: widget.compact ? 32.0 : 36.0,
                     child: ElevatedButton(
                       onPressed: () {
@@ -659,20 +671,31 @@ class _ConnectionPageState extends State<ConnectionPage>
                       },
                       style: ElevatedButton.styleFrom(
                         padding: EdgeInsets.zero,
+                        elevation: 0,
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.horizontal(
+                            left: Radius.circular(widget.compact ? 8 : 10),
+                          ),
+                        ),
                         textStyle:
                             TextStyle(fontSize: widget.compact ? 13 : 15),
                       ),
                       child: Text(translate("Connect")),
                     ),
                   ),
-                  SizedBox(width: widget.compact ? 4 : 8),
                   Container(
                     height: widget.compact ? 32.0 : 36.0,
-                    width: widget.compact ? 32.0 : 36.0,
+                    width: widget.compact ? 28.0 : 32.0,
                     decoration: BoxDecoration(
-                      border: Border.all(color: Theme.of(context).dividerColor),
-                      borderRadius:
-                          BorderRadius.circular(widget.compact ? 8 : 10),
+                      color: Theme.of(context).colorScheme.primary,
+                      border: Border(
+                        left: BorderSide(color: Colors.white24),
+                      ),
+                      borderRadius: BorderRadius.horizontal(
+                        right: Radius.circular(widget.compact ? 8 : 10),
+                      ),
                     ),
                     child: Center(
                       child: StatefulBuilder(
@@ -683,10 +706,12 @@ class _ConnectionPageState extends State<ConnectionPage>
                                     ? Transform.rotate(
                                         angle: pi,
                                         child: Icon(IconFont.more,
-                                            size: widget.compact ? 16 : 18),
+                                            size: widget.compact ? 16 : 18,
+                                            color: Colors.white),
                                       )
                                     : Icon(IconFont.more,
-                                        size: widget.compact ? 16 : 18),
+                                        size: widget.compact ? 16 : 18,
+                                        color: Colors.white),
                                 onTapDown: (e) {
                                   offset = e.globalPosition;
                                 },

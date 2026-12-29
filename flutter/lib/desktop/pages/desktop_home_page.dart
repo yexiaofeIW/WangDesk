@@ -79,12 +79,24 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _buildCompactHome(BuildContext context) {
-    return Column(
-      children: [
-        _buildCompactDesktopSummary(context),
-        const Divider(height: 1),
-        Expanded(child: ConnectionPage(compact: true)),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final contentWidth =
+            constraints.maxWidth > 600 ? 600.0 : constraints.maxWidth;
+        return Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: contentWidth,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildCompactDesktopSummary(context),
+                Expanded(child: ConnectionPage(compact: true)),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -118,87 +130,52 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           }
 
           return Container(
-            padding: const EdgeInsets.fromLTRB(18, 5, 8, 9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(
               children: [
-                Text(
-                  translate("Your Desktop"),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-                const SizedBox(height: 3),
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onDoubleTap: () => copy(model.serverId.text),
-                  child: Row(
-                    children: [
-                      Text(
-                        "${translate('ID')}: ",
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: subtleColor,
+                Expanded(
+                  child: Semantics(
+                    label: translate('ID'),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onDoubleTap: () => copy(model.serverId.text),
+                      child: Text(
+                        model.serverId.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
                         ),
                       ),
-                      Expanded(
-                        child: Text(
-                          model.serverId.text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                Row(
-                  children: [
-                    Text(
-                      "${translate('One-time Password')}: ",
-                      style: TextStyle(fontSize: 13, color: subtleColor),
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onDoubleTap: () => copy(model.serverPasswd.text),
-                        child: Text(
-                          model.serverPasswd.text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+                const SizedBox(width: 12),
+                Semantics(
+                  label: translate('One-time Password'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTap: () => copy(model.serverPasswd.text),
+                    child: Text(
+                      model.serverPasswd.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.2,
                       ),
                     ),
-                    if (showOneTime)
-                      compactAction(
-                        Icons.refresh,
-                        translate('Refresh Password'),
-                        () => bind.mainUpdateTemporaryPassword(),
-                      ),
-                    compactAction(
-                      Icons.edit,
-                      translate('Change Password'),
-                      () {
-                        if (ManagedSession.instance.configured &&
-                            !ManagedSession.instance.loggedIn) {
-                          showManagedLocalDeviceInfo(context);
-                        } else {
-                          DesktopSettingPage.switch2page(SettingsTabKey.safety);
-                        }
-                      },
-                    ),
-                  ],
+                  ),
                 ),
+                if (showOneTime)
+                  compactAction(
+                    Icons.refresh,
+                    translate('Refresh Password'),
+                    () => bind.mainUpdateTemporaryPassword(),
+                  ),
               ],
             ),
           );

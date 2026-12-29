@@ -157,7 +157,9 @@ class _PeerTabPageState extends State<PeerTabPage>
               child: Container(
                 padding: stateGlobal.isPortrait.isTrue
                     ? EdgeInsets.symmetric(horizontal: 2)
-                    : null,
+                    : (ManagedSession.instance.configured
+                        ? EdgeInsets.symmetric(horizontal: 16)
+                        : null),
                 child: selectionWrap(Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -171,11 +173,16 @@ class _PeerTabPageState extends State<PeerTabPage>
                   ],
                 )),
               ),
-            ).paddingOnly(right: stateGlobal.isPortrait.isTrue ? 0 : 12)),
+            )),
         Obx(() => _peerSearchOpen.value
-            ? const Padding(
-                padding: EdgeInsets.only(left: 2, right: 12, top: 4, bottom: 2),
-                child: _PeerSearchField(),
+            ? Padding(
+                padding: EdgeInsets.only(
+                  left: ManagedSession.instance.configured ? 16 : 0,
+                  right: ManagedSession.instance.configured ? 20 : 4,
+                  top: 4,
+                  bottom: 2,
+                ),
+                child: const _PeerSearchField(),
               )
             : const SizedBox.shrink()),
         _createPeersView(),
@@ -241,7 +248,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                             : Icon(model.tabIcon(t), color: color)
                                 .paddingSymmetric(horizontal: 4),
                       ).paddingOnly(
-                        left: compactManaged ? 2 : 4,
+                        left: compactManaged ? 0 : 4,
                         right: compactManaged ? 14 : 4,
                       ),
                       onTap: isOptionFixed(kOptionPeerTabIndex)
@@ -330,6 +337,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         return _hoverAction(
           context: context,
           toolTip: translate('Refresh'),
+          padding: const EdgeInsets.fromLTRB(4, 4, 3, 4),
           onTap:
               loading ? () {} : () => ManagedSession.instance.refreshDevices(),
           child: loading
@@ -338,7 +346,11 @@ class _PeerTabPageState extends State<PeerTabPage>
                   height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh, size: 24),
+              : Icon(
+                  Icons.refresh,
+                  size: 22,
+                  color: Theme.of(context).textTheme.titleLarge?.color,
+                ),
         );
       },
     );
@@ -350,6 +362,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     return _hoverAction(
       toolTip: translate('Select'),
       context: context,
+      padding: const EdgeInsets.fromLTRB(4, 4, 3, 4),
       onTap: () {
         model.setMultiSelectionMode(true);
         if (isMobile && Navigator.canPop(context)) {
@@ -856,13 +869,14 @@ class _PeerSearchBarState extends State<PeerSearchBar> {
         : _hoverAction(
             context: context,
             toolTip: translate('Search'),
-            padding: const EdgeInsets.only(right: 2),
+            padding: const EdgeInsets.only(right: 3),
             onTap: () {
               _peerSearchOpen.value = true;
             },
             child: Icon(
               Icons.search_rounded,
-              color: Theme.of(context).hintColor,
+              size: 22,
+              color: Theme.of(context).textTheme.titleLarge?.color,
             )));
   }
 }

@@ -157,6 +157,8 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
             body: DesktopTab(
               key: ValueKey(_managedTabEpoch),
               controller: tabController,
+              showMinimize: false,
+              showMaximize: false,
               hideTabList: session.configured,
               tail: Offstage(
                 offstage: !session.configured ||

@@ -14,6 +14,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../common.dart';
+import '../../managed/managed_session.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
 import 'peer_card.dart';
@@ -277,7 +278,9 @@ class _PeersViewState extends State<_PeersView>
                         itemCount: peers.length,
                         itemBuilder: (BuildContext context, int index) {
                           return buildOnePeer(peers[index], false).marginOnly(
-                              right: space,
+                              right: ManagedSession.instance.configured
+                                  ? 0.0
+                                  : space,
                               top: index == 0 ? 0 : space / 2,
                               bottom: space / 2);
                         },

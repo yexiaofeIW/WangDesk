@@ -104,12 +104,16 @@ class _PeerCardState extends State<_PeerCard>
 
   Widget _buildLandscape() {
     final peer = super.widget.peer;
+    final fullRowHighlight = ManagedSession.instance.configured &&
+        peerCardUiType.value == PeerUiType.list;
+    final borderRadius = fullRowHighlight
+        ? BorderRadius.zero
+        : BorderRadius.circular(
+            peerCardUiType.value == PeerUiType.grid ? _cardRadius : _tileRadius,
+          );
     var deco = Rx<BoxDecoration?>(
       BoxDecoration(
-        border: Border.all(color: Colors.transparent, width: _borderWidth),
-        borderRadius: BorderRadius.circular(
-          peerCardUiType.value == PeerUiType.grid ? _cardRadius : _tileRadius,
-        ),
+        borderRadius: borderRadius,
       ),
     );
     return MouseRegion(
@@ -118,20 +122,13 @@ class _PeerCardState extends State<_PeerCard>
           : MouseCursor.defer,
       onEnter: (evt) {
         deco.value = BoxDecoration(
-          border: Border.all(
-              color: Theme.of(context).colorScheme.primary,
-              width: _borderWidth),
-          borderRadius: BorderRadius.circular(
-            peerCardUiType.value == PeerUiType.grid ? _cardRadius : _tileRadius,
-          ),
+          color: Theme.of(context).colorScheme.primary.withOpacity(0.15),
+          borderRadius: borderRadius,
         );
       },
       onExit: (evt) {
         deco.value = BoxDecoration(
-          border: Border.all(color: Colors.transparent, width: _borderWidth),
-          borderRadius: BorderRadius.circular(
-            peerCardUiType.value == PeerUiType.grid ? _cardRadius : _tileRadius,
-          ),
+          borderRadius: borderRadius,
         );
       },
       child: gestureDetector(
@@ -267,6 +264,8 @@ class _PeerCardState extends State<_PeerCard>
     final colors = _frontN(peer.tags, 25)
         .map((e) => gFFI.abModel.getCurrentAbTagColor(e))
         .toList();
+    final isCompactManaged =
+        ManagedSession.instance.configured && !stateGlobal.isPortrait.isTrue;
     return Tooltip(
       message: !(isDesktop || isWebDesktop)
           ? ''
@@ -274,14 +273,20 @@ class _PeerCardState extends State<_PeerCard>
               ? '${translate('Tags')}: ${peer.tags.join(', ')}'
               : '',
       child: Stack(children: [
-        Obx(
-          () => deco == null
-              ? makeChild(stateGlobal.isPortrait.isTrue, peer)
+        Obx(() {
+          final child = Padding(
+            padding: isCompactManaged
+                ? const EdgeInsets.symmetric(horizontal: 16)
+                : EdgeInsets.zero,
+            child: makeChild(stateGlobal.isPortrait.isTrue, peer),
+          );
+          return deco == null
+              ? child
               : Container(
                   foregroundDecoration: deco.value,
-                  child: makeChild(stateGlobal.isPortrait.isTrue, peer),
-                ),
-        ),
+                  child: child,
+                );
+        }),
         if (colors.isNotEmpty)
           Obx(() => Positioned(
                 top: 2,
