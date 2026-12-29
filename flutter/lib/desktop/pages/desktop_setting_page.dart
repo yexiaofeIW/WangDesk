@@ -31,17 +31,17 @@ import '../../common/widgets/login.dart';
 import '../../managed/managed_dingtalk.dart';
 import '../../managed/managed_session.dart';
 
-const double _kTabWidth = 200;
-const double _kTabHeight = 42;
-const double _kCardFixedWidth = 540;
-const double _kCardLeftMargin = 15;
-const double _kContentHMargin = 15;
+const double _kTabWidth = 150;
+const double _kTabHeight = 36;
+const double _kCardFixedWidth = 700;
+const double _kCardLeftMargin = 12;
+const double _kContentHMargin = 16;
 const double _kContentHSubMargin = _kContentHMargin + 33;
 const double _kCheckBoxLeftMargin = 10;
 const double _kRadioLeftMargin = 10;
-const double _kListViewBottomMargin = 15;
-const double _kTitleFontSize = 20;
-const double _kContentFontSize = 15;
+const double _kListViewBottomMargin = 16;
+const double _kTitleFontSize = 16;
+const double _kContentFontSize = 14;
 const Color _accentColor = MyTheme.accent;
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
@@ -297,7 +297,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
           const VerticalDivider(width: 1),
           Expanded(
             child: Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
+              color: Theme.of(context).colorScheme.background,
               child: PageView(
                 controller: controller,
                 physics: NeverScrollableScrollPhysics(),
@@ -311,47 +311,45 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   Widget _header(BuildContext context) {
+    final theme = Theme.of(context);
     final settingsText = Text(
       translate('Settings'),
       textAlign: TextAlign.left,
-      style: const TextStyle(
-        color: _accentColor,
+      style: TextStyle(
+        color: theme.textTheme.titleLarge?.color,
         fontSize: _kTitleFontSize,
-        fontWeight: FontWeight.w400,
+        fontWeight: FontWeight.w600,
       ),
     );
-    return Row(
-      children: [
-        if (ManagedSession.instance.configured)
-          IconButton(
-            onPressed: () => DesktopTabPage.leaveSettings(),
-            icon: const Icon(Icons.arrow_back),
-            tooltip: translate('Back'),
-          ),
-        if (isWeb)
-          IconButton(
-            onPressed: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              }
-            },
-            icon: Icon(Icons.arrow_back),
-          ).marginOnly(left: 5),
-        if (isWeb)
-          SizedBox(
-            height: 62,
-            child: Align(
-              alignment: Alignment.center,
-              child: settingsText,
+    final hasBack = ManagedSession.instance.configured || isWeb;
+    return SizedBox(
+      height: 52,
+      child: Row(
+        children: [
+          if (ManagedSession.instance.configured)
+            IconButton(
+              onPressed: () => DesktopTabPage.leaveSettings(),
+              icon: const Icon(Icons.arrow_back, size: 20),
+              tooltip: translate('Back'),
+              visualDensity: VisualDensity.compact,
             ),
-          ).marginOnly(left: 20),
-        if (!isWeb)
-          SizedBox(
-            height: 62,
+          if (isWeb)
+            IconButton(
+              onPressed: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                }
+              },
+              icon: const Icon(Icons.arrow_back, size: 20),
+              visualDensity: VisualDensity.compact,
+            ).marginOnly(left: 4),
+          Padding(
+            padding: EdgeInsets.only(left: hasBack ? 4 : 16),
             child: settingsText,
-          ).marginOnly(left: 20, top: 10),
-        const Spacer(),
-      ],
+          ),
+          const Spacer(),
+        ],
+      ),
     );
   }
 
@@ -366,39 +364,54 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   Widget _listItem({required _TabInfo tab}) {
     return Obx(() {
       bool selected = tab.key == selectedTab.value;
-      return SizedBox(
-        width: _kTabWidth,
-        height: _kTabHeight,
-        child: InkWell(
-          onTap: () {
-            if (selectedTab.value != tab.key) {
-              int index = DesktopSettingPage.tabKeys.indexOf(tab.key);
-              if (index == -1) {
-                return;
-              }
-              controller.jumpToPage(index);
-            }
-            selectedTab.value = tab.key;
-          },
-          child: Row(children: [
-            Container(
-              width: 4,
-              height: _kTabHeight * 0.7,
-              color: selected ? _accentColor : null,
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+        child: SizedBox(
+          height: _kTabHeight,
+          child: Material(
+            color: selected
+                ? _accentColor.withOpacity(isDark ? 0.22 : 0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                if (selectedTab.value != tab.key) {
+                  int index = DesktopSettingPage.tabKeys.indexOf(tab.key);
+                  if (index == -1) {
+                    return;
+                  }
+                  controller.jumpToPage(index);
+                }
+                selectedTab.value = tab.key;
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: [
+                  Icon(
+                    selected ? tab.selected : tab.unselected,
+                    color: selected ? _accentColor : null,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      translate(tab.label),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: selected ? _accentColor : null,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w400,
+                        fontSize: _kContentFontSize,
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
             ),
-            Icon(
-              selected ? tab.selected : tab.unselected,
-              color: selected ? _accentColor : null,
-              size: 20,
-            ).marginOnly(left: 13, right: 10),
-            Text(
-              translate(tab.label),
-              style: TextStyle(
-                  color: selected ? _accentColor : null,
-                  fontWeight: FontWeight.w400,
-                  fontSize: _kContentFontSize),
-            ),
-          ]),
+          ),
         ),
       );
     });
@@ -2586,8 +2599,29 @@ class _ManagedAccountView extends StatelessWidget {
                 ),
               ),
               const _DingTalkBindingTile(),
-              _Button('Logout', () => _logout(context)),
-              _Button('Change server', () => _changeServer(context)),
+              const _PasswordSettingTile(),
+              SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 18, top: 12, bottom: 4),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _logout(context),
+                        icon: const Icon(Icons.logout, size: 18),
+                        label: Text(translate('Logout')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _changeServer(context),
+                        icon: const Icon(Icons.swap_horiz, size: 18),
+                        label: Text(translate('Change server')),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ])
           ],
         ).marginOnly(bottom: _kListViewBottomMargin);
@@ -2658,6 +2692,208 @@ class _DingTalkBindingTileState extends State<_DingTalkBindingTile> {
           ),
         );
       },
+    );
+  }
+}
+
+class _PasswordSettingTile extends StatelessWidget {
+  const _PasswordSettingTile();
+
+  Future<void> _setPassword(BuildContext context) async {
+    final user = ManagedSession.instance.user;
+    if (user == null) return;
+    final wasSet = user.hasPassword;
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _SetPasswordDialog(hasPassword: wasSet),
+    );
+    if (changed == true && context.mounted) {
+      showToast(wasSet ? '登录密码修改成功' : '登录密码设置成功');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ManagedSession.instance,
+      builder: (context, _) {
+        final user = ManagedSession.instance.user;
+        if (user == null) return const SizedBox.shrink();
+        final theme = Theme.of(context);
+        return Padding(
+          padding: const EdgeInsets.only(left: 18, top: 8),
+          child: Row(
+            children: [
+              Icon(
+                user.hasPassword
+                    ? Icons.lock_outline
+                    : Icons.lock_open_outlined,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  user.hasPassword ? '登录密码：已设置' : '登录密码：未设置',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _setPassword(context),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(user.hasPassword ? '修改密码' : '设置密码'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SetPasswordDialog extends StatefulWidget {
+  const _SetPasswordDialog({required this.hasPassword});
+
+  final bool hasPassword;
+
+  @override
+  State<_SetPasswordDialog> createState() => _SetPasswordDialogState();
+}
+
+class _SetPasswordDialogState extends State<_SetPasswordDialog> {
+  final _currentController = TextEditingController();
+  final _newController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _currentController.dispose();
+    _newController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final current = _currentController.text;
+    final newPassword = _newController.text;
+    final confirm = _confirmController.text;
+    if (widget.hasPassword && current.isEmpty) {
+      setState(() => _error = '请输入当前密码');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setState(() => _error = '新密码至少 6 位');
+      return;
+    }
+    if (newPassword != confirm) {
+      setState(() => _error = '两次输入的新密码不一致');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ManagedSession.instance.setPassword(
+        newPassword,
+        currentPassword: current,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text(widget.hasPassword ? '修改登录密码' : '设置登录密码'),
+      content: SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.hasPassword ? '修改后请使用新密码登录。' : '设置后可以使用用户名和密码登录。',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            if (widget.hasPassword) ...[
+              TextField(
+                controller: _currentController,
+                enabled: !_busy,
+                obscureText: true,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: '当前密码',
+                  prefixIcon: Icon(Icons.lock_outline),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              controller: _newController,
+              enabled: !_busy,
+              obscureText: true,
+              autofocus: !widget.hasPassword,
+              decoration: const InputDecoration(
+                labelText: '新密码（至少 6 位）',
+                prefixIcon: Icon(Icons.lock_reset),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _confirmController,
+              enabled: !_busy,
+              obscureText: true,
+              onSubmitted: (_) => _submit(),
+              decoration: const InputDecoration(
+                labelText: '确认新密码',
+                prefixIcon: Icon(Icons.lock_reset),
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.error.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _error!,
+                  style: TextStyle(
+                    color: theme.colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _submit,
+          child: Text(_busy ? '保存中…' : '保存'),
+        ),
+      ],
     );
   }
 }
@@ -2975,12 +3211,25 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
+  final theme =
+      Get.context != null ? Theme.of(Get.context!) : MyTheme.lightTheme;
+  final isDark = theme.brightness == Brightness.dark;
   return Row(
     children: [
       Flexible(
         child: SizedBox(
           width: _kCardFixedWidth,
           child: Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            color: theme.colorScheme.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: theme.dividerColor.withOpacity(isDark ? 0.35 : 0.65),
+              ),
+            ),
             child: Column(
               children: [
                 Row(
@@ -2989,18 +3238,20 @@ Widget _Card(
                         child: Text(
                       translate(title),
                       textAlign: TextAlign.start,
-                      style: const TextStyle(
+                      style: TextStyle(
+                        color: theme.textTheme.titleLarge?.color,
                         fontSize: _kTitleFontSize,
+                        fontWeight: FontWeight.w600,
                       ),
                     )),
                     ...?title_suffix
                   ],
-                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
+                ).marginOnly(left: _kContentHMargin, top: 12, bottom: 8),
                 ...children
                     .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
               ],
             ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
+          ).marginOnly(left: _kCardLeftMargin, top: 10),
         ),
       ),
     ],

@@ -265,6 +265,7 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT NOT NULL UNIQUE,
     display_name TEXT NOT NULL DEFAULT '',
     password_hash TEXT NOT NULL,
+    has_password INTEGER NOT NULL DEFAULT 1,
     is_admin INTEGER NOT NULL DEFAULT 0,
     disabled INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
@@ -387,6 +388,7 @@ class Database:
             self.conn.execute("PRAGMA foreign_keys=ON")
             self.conn.executescript(SCHEMA)
             self._migrate_client_packages()
+            self._migrate_user_password_state()
             self.conn.commit()
         self.ensure_system_records()
 
@@ -421,6 +423,19 @@ class Database:
     def q(self, sql: str, args=()):
         with self.lock:
             return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+
+    def _migrate_user_password_state(self):
+        columns = {
+            row[1] for row in self.conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "has_password" in columns:
+            return
+        self.conn.execute(
+            "ALTER TABLE users ADD COLUMN has_password INTEGER NOT NULL DEFAULT 1"
+        )
+        self.conn.execute(
+            "UPDATE users SET has_password=0 WHERE username LIKE 'dingtalk!_%' ESCAPE '!'"
+        )
 
     def one(self, sql: str, args=()):
         with self.lock:
@@ -815,6 +830,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client/dingtalk/binding" and method == "GET":
             self.client_dingtalk_binding()
             return True
+        if path == "/api/client/account/password" and method == "POST":
+            self.client_set_password()
+            return True
         if path == "/api/client/login" and method == "POST":
             self.client_login()
             return True
@@ -1063,6 +1081,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
                 continue
         if uid is None:
             raise DingTalkError("创建 WangDesk 账号失败")
+        self.db.exec("UPDATE users SET has_password=0 WHERE id=?", (uid,))
         try:
             self.db.exec(
                 "INSERT INTO dingtalk_bindings(union_id,user_id,nick,bound_at) "
@@ -1180,6 +1199,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
                 "username": row["username"],
                 "displayName": row["display_name"] or row["username"],
                 "isAdmin": bool(row["is_admin"]),
+                "hasPassword": bool(row["has_password"]),
             },
         })
 
@@ -1252,6 +1272,37 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
         )
         self.json(200, {"bound": bool(row), "nick": row["nick"] if row else ""})
 
+    def client_set_password(self):
+        u = self.require_user()
+        if not u:
+            return
+        data = self.read_json()
+        if not isinstance(data, dict):
+            self.json(400, {"message": "invalid json"})
+            return
+        new_password = str(
+            data.get("newPassword") or data.get("new_password") or ""
+        )
+        if len(new_password) < 6 or len(new_password) > 256:
+            self.json(400, {"message": "密码长度需为 6-256 位"})
+            return
+        if u.get("has_password", 1):
+            current_password = str(
+                data.get("currentPassword") or data.get("current_password") or ""
+            )
+            if not verify_password(current_password, u["password_hash"]):
+                self.json(400, {"message": "当前密码错误"})
+                return
+        self.db.exec(
+            "UPDATE users SET password_hash=?, has_password=1 WHERE id=?",
+            (hash_password(new_password), u["id"]),
+        )
+        self.db.audit(
+            u["username"], "client_password_set", "account",
+            "设置登录密码", self.client_address[0],
+        )
+        self.json(200, {"ok": True, "hasPassword": True})
+
     def client_login(self):
         data = self.read_json()
         if not isinstance(data, dict):
@@ -1274,6 +1325,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
                 "username": row["username"],
                 "displayName": row["display_name"] or row["username"],
                 "isAdmin": bool(row["is_admin"]),
+                "hasPassword": bool(row["has_password"]),
             },
         })
 
@@ -1320,6 +1372,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
                 "username": row["username"],
                 "displayName": row["display_name"] or row["username"],
                 "isAdmin": bool(row["is_admin"]),
+                "hasPassword": bool(row["has_password"]),
             },
         })
 

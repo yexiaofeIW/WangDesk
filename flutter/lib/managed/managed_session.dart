@@ -219,6 +219,25 @@ class ManagedSession extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> setPassword(
+    String newPassword, {
+    String currentPassword = '',
+  }) async {
+    if (!_configured || !_loggedIn) {
+      throw ManagedApiException('Connect to server first');
+    }
+    await ManagedApiClient.setPassword(
+      _apiServer,
+      _accessToken,
+      newPassword,
+      currentPassword: currentPassword,
+    );
+    if (_user != null) {
+      _user = _user!.withPasswordSet();
+    }
+    notifyListeners();
+  }
+
   Future<void> verifyInvite(String inviteCode) async {
     if (!_configured) {
       throw ManagedApiException('Connect to server first');

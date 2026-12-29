@@ -401,9 +401,22 @@ def main():
         first_login = body
         check("dingtalk login returns managed login token",
               st == 200 and body["status"] == "success"
-              and body["accessToken"] and body["user"]["username"].startswith("dingtalk_"))
+              and body["accessToken"] and body["user"]["username"].startswith("dingtalk_")
+              and body["user"].get("hasPassword") is False)
         st, body = c.req("GET", "/api/client/devices", token=first_login["accessToken"])
         check("dingtalk login token is usable", st == 200 and isinstance(body.get("items"), list))
+
+        # 钉钉新建账号可以设置密码，之后也能账号密码登录
+        st, body = c.req(
+            "POST", "/api/client/account/password",
+            {"newPassword": "dingnewpass567"}, token=first_login["accessToken"])
+        check("dingtalk-created user can set password",
+              st == 200 and body.get("hasPassword") is True)
+        st, body = c.req(
+            "POST", "/api/client/login",
+            {"username": first_login["user"]["username"], "password": "dingnewpass567"})
+        check("new password works for dingtalk account",
+              st == 200 and bool(body.get("accessToken")))
 
         # 同一 unionId 再次扫码应复用同一账号，不重复建号
         st, body = c.req("POST", "/api/client/dingtalk/login/start")
@@ -432,6 +445,14 @@ def main():
               st == 200 and body["bound"] is True and body["nick"] == "已绑定员工")
         check("dingtalk bind writes binding for existing account",
               db.one("SELECT user_id FROM dingtalk_bindings WHERE union_id='union-existing-001'")["user_id"] == colleague["id"])
+
+        st, body = c2.req(
+            "POST", "/api/client/account/password", {"newPassword": "changedpass890"})
+        check("password change requires current password", st == 400)
+        st, body = c2.req(
+            "POST", "/api/client/account/password",
+            {"currentPassword": "pass1234", "newPassword": "changedpass890"})
+        check("existing password account can change password", st == 200)
 
         # 非本企业 CorpId 必须拒绝
         st, body = c.req("POST", "/api/client/dingtalk/login/start")

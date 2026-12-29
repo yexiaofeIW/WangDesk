@@ -44,12 +44,14 @@ class ManagedUser {
     required this.username,
     required this.displayName,
     this.isAdmin = false,
+    this.hasPassword = true,
   });
 
   final String id;
   final String username;
   final String displayName;
   final bool isAdmin;
+  final bool hasPassword;
 
   String get label =>
       displayName.trim().isEmpty ? username : displayName.trim();
@@ -66,14 +68,26 @@ class ManagedUser {
       username: username,
       displayName: displayName,
       isAdmin: _readNullableBool(data, const ['isAdmin', 'is_admin']) ?? false,
+      hasPassword:
+          _readNullableBool(data, const ['hasPassword', 'has_password']) ??
+              true,
     );
   }
+
+  ManagedUser withPasswordSet() => ManagedUser(
+        id: id,
+        username: username,
+        displayName: displayName,
+        isAdmin: isAdmin,
+        hasPassword: true,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'username': username,
         'displayName': displayName,
         'isAdmin': isAdmin,
+        'hasPassword': hasPassword,
       };
 }
 
@@ -370,6 +384,26 @@ class ManagedApiClient {
     );
     _ensureSuccess(response);
     return _decodeObject(response);
+  }
+
+  static Future<void> setPassword(
+    String apiServer,
+    String accessToken,
+    String newPassword, {
+    String currentPassword = '',
+  }) async {
+    final payload = <String, dynamic>{'newPassword': newPassword};
+    if (currentPassword.isNotEmpty) {
+      payload['currentPassword'] = currentPassword;
+    }
+    final response = await _request(
+      () => http.post(
+        _uri(apiServer, '/api/client/account/password'),
+        headers: _authHeaders(accessToken),
+        body: jsonEncode(payload),
+      ),
+    );
+    _ensureSuccess(response);
   }
 
   static ManagedLoginResult _loginResult(http.Response response) {
