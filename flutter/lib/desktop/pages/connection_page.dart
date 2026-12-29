@@ -324,8 +324,8 @@ class _ConnectionPageState extends State<ConnectionPage>
                 else
                   Flexible(child: _buildRemoteIDTextField(context)),
               ],
-            ).marginOnly(top: compact ? 16 : 22),
-            SizedBox(height: compact ? 10 : 12),
+            ).marginOnly(top: compact ? 10 : 22),
+            SizedBox(height: compact ? 8 : 12),
             Divider().paddingOnly(right: compact ? 0 : 12),
             Expanded(child: PeerTabPage()),
           ],
@@ -374,7 +374,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     return Container(
       width: widget.compact ? double.infinity : 440,
       padding: widget.compact
-          ? const EdgeInsets.fromLTRB(16, 16, 16, 14)
+          ? const EdgeInsets.fromLTRB(2, 12, 16, 10)
           : const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
         borderRadius: const BorderRadius.all(Radius.circular(13)),
@@ -387,16 +387,26 @@ class _ConnectionPageState extends State<ConnectionPage>
             translate('Control Remote Desktop'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
             children: [
               FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () => showManagedAuthDialog(context),
                 icon: const Icon(Icons.login),
                 label: Text(translate('Login')),
               ),
               const SizedBox(width: 12),
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 onPressed: () =>
                     showManagedAuthDialog(context, startRegister: true),
                 icon: const Icon(Icons.person_add_alt_1),
@@ -466,7 +476,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     var w = Container(
       width: widget.compact ? double.infinity : 400 + 20 * 2,
       padding: widget.compact
-          ? const EdgeInsets.fromLTRB(2, 16, 16, 14)
+          ? const EdgeInsets.fromLTRB(2, 12, 16, 10)
           : const EdgeInsets.fromLTRB(20, 24, 20, 22),
       decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(13)),
@@ -476,7 +486,7 @@ class _ConnectionPageState extends State<ConnectionPage>
           children: [
             getConnectionPageTitle(context, false,
                     fontSize: widget.compact ? 17 : null)
-                .marginOnly(bottom: widget.compact ? 10 : 15),
+                .marginOnly(bottom: widget.compact ? 8 : 15),
             Row(
               children: [
                 Expanded(

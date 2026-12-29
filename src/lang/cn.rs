@@ -684,7 +684,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable terminal", "启用终端"),
         ("New tab", "新建选项卡"),
         ("Keep terminal sessions on disconnect", "断开连接时保持终端会话"),
-        ("Terminal (Run as administrator)", "终端（以管理员身份运行）"),
+        ("Terminal (Run as administrator)", "管理员终端"),
         ("terminal-admin-login-tip", "请输入被控端的管理员账号密码。"),
         ("Failed to get user token.", "获取用户令牌时出错。"),
         ("Incorrect username or password.", "用户名或密码不正确。"),

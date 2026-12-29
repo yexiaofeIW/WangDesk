@@ -126,7 +126,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   translate("Your Desktop"),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontSize: 18,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                 ),
                 const SizedBox(height: 3),
@@ -137,9 +137,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     children: [
                       Text(
                         "${translate('ID')}: ",
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: subtleColor,
                         ),
                       ),
                       Expanded(
@@ -173,7 +174,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),

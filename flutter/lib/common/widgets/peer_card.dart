@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
+import '../../managed/managed_session.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
@@ -49,7 +50,7 @@ class _PeerCardState extends State<_PeerCard>
     with AutomaticKeepAliveClientMixin {
   var _menuPos = RelativeRect.fill;
   final double _cardRadius = 16;
-  final double _tileRadius = 5;
+  final double _tileRadius = 8;
   final double _borderWidth = 2;
 
   @override
@@ -65,6 +66,11 @@ class _PeerCardState extends State<_PeerCard>
     return GestureDetector(
         // Web card actions have their own semantics; preserve pointer double-clicks.
         excludeFromSemantics: isWebDesktop,
+        onTapDown: (details) {
+          final x = details.globalPosition.dx;
+          final y = details.globalPosition.dy;
+          _menuPos = RelativeRect.fromLTRB(x, y, x, y);
+        },
         onDoubleTap: peerTabModel.multiSelectionMode
             ? null
             : () => widget.connect(context, peer.id),
@@ -74,6 +80,8 @@ class _PeerCardState extends State<_PeerCard>
           } else {
             if (isMobile) {
               widget.connect(context, peer.id);
+            } else if (ManagedSession.instance.configured) {
+              _showPeerMenu(peer.id);
             } else {
               peerTabModel.select(peer);
             }
@@ -105,6 +113,9 @@ class _PeerCardState extends State<_PeerCard>
       ),
     );
     return MouseRegion(
+      cursor: ManagedSession.instance.configured
+          ? SystemMouseCursors.click
+          : MouseCursor.defer,
       onEnter: (evt) {
         deco.value = BoxDecoration(
           border: Border.all(
@@ -1521,24 +1532,28 @@ Widget build_more(BuildContext context,
       borderRadius: BorderRadius.circular(14),
       onTap: onTap ?? () {},
       onHover: (value) => hover.value = value,
-      child: Obx(() => CircleAvatar(
-          radius: 14,
-          backgroundColor: hover.value
-              ? (invert
-                  ? Theme.of(context).colorScheme.background
-                  : Theme.of(context).scaffoldBackgroundColor)
-              : (invert
-                  ? Theme.of(context).scaffoldBackgroundColor
-                  : Theme.of(context).colorScheme.background),
-          child: Icon(Icons.more_vert,
-              size: 18,
-              color: hover.value
-                  ? Theme.of(context).textTheme.titleLarge?.color
-                  : Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.color
-                      ?.withOpacity(0.5)))));
+      child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Center(
+              child: Obx(() => CircleAvatar(
+                  radius: 14,
+                  backgroundColor: hover.value
+                      ? (invert
+                          ? Theme.of(context).colorScheme.background
+                          : Theme.of(context).scaffoldBackgroundColor)
+                      : (invert
+                          ? Theme.of(context).scaffoldBackgroundColor
+                          : Theme.of(context).colorScheme.background),
+                  child: Icon(Icons.more_vert,
+                      size: 18,
+                      color: hover.value
+                          ? Theme.of(context).textTheme.titleLarge?.color
+                          : Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.color
+                              ?.withOpacity(0.5)))))));
   if (onTap == null) return button;
   // Serial taps preserve cancellation without waiting for the card's double tap.
   return RawGestureDetector(
