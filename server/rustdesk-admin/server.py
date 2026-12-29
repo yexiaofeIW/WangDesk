@@ -849,6 +849,10 @@ class Handler(BaseHTTPRequestHandler):
         if m and method == "POST":
             self.admin_client_package_upload(m.group(1))
             return True
+        m = re.fullmatch(r"/api/admin/client-packages/(windows|macos)/(\d+)", path)
+        if m and method == "DELETE":
+            self.admin_client_package_delete(m.group(1), int(m.group(2)))
+            return True
         if path == "/api/admin/options" and method in ("GET",):
             return True
         return False
@@ -1843,6 +1847,45 @@ class Handler(BaseHTTPRequestHandler):
         if not self.require_admin():
             return
         self.json(200, self._client_package_payload())
+
+    def admin_client_package_delete(self, platform: str, version_id: int):
+        u = self.require_admin()
+        if not u:
+            return
+        row = self.db.one(
+            "SELECT * FROM client_package_versions WHERE id=? AND platform=?",
+            (version_id, platform),
+        )
+        if not row:
+            return self.json(404, {"error": "客户端历史版本不存在"})
+        latest = self._client_package_row(platform)
+        if latest and latest["id"] == row["id"]:
+            return self.json(409, {"error": "当前最新版本不能删除，请先上传新版本"})
+        cur = self.db.exec(
+            "DELETE FROM client_package_versions WHERE id=?", (row["id"],)
+        )
+        if cur.rowcount == 0:
+            return self.json(404, {"error": "客户端历史版本不存在"})
+        refs = self.db.one(
+            "SELECT COUNT(*) AS n FROM client_package_versions WHERE stored_name=?",
+            (row["stored_name"],),
+        )
+        file_deleted = False
+        if not refs or refs["n"] == 0:
+            target = self.server.download_dir / row["stored_name"]
+            try:
+                if target.is_file():
+                    target.unlink()
+                    file_deleted = True
+            except OSError:
+                traceback.print_exc()
+        self.db.audit(
+            u["username"], "client_package_delete", row["filename"],
+            "%s · %s · %d bytes" % (platform, row["version"] or "-", row["size"]),
+            self.client_address[0],
+        )
+        self.json(200, {"ok": True, "deletedId": row["id"],
+                        "fileDeleted": file_deleted})
 
     def admin_client_package_upload(self, platform: str = "windows"):
         u = self.require_admin()

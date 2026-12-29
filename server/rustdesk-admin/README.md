@@ -73,6 +73,8 @@
 - 上传新版本后旧版本和文件继续保留；同一平台、同一版本号再次上传会替换该版本记录。
   公开下载地址：Windows 为 `GET /download/client`，macOS 为 `GET /download/client/macos`，均不需要管理员登录；
   历史版本使用返回信息里的 `downloadPath`（`GET /download/client/version/<id>`）。
+- 管理台历史版本表格的“操作”列提供“删除”按钮；接口为 `DELETE /api/admin/client-packages/<windows|macos>/<id>`，仅管理员可调用。
+  只能删除历史版本，当前最新版本会返回 409；删除会移除记录、清理未被其他版本引用的文件并写入审计日志。
 - 旧的 `GET /api/admin/client-package`、`POST /api/admin/client-package` 保留为 Windows 平台的兼容入口。
 - 文件默认保存到数据库同级的 `client-downloads/`（按平台和内容哈希命名），可用 `--download-dir` 指定目录。
   这里只放客户端，不放服务端部署包或密钥。

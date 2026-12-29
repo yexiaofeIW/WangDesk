@@ -42,6 +42,7 @@ const ACTION_LABELS = {
   ab_peer_add: '地址簿添加设备', ab_peer_update: '地址簿修改设备', ab_peer_delete: '地址簿删除设备',
   audit_note: '会话备注',
   client_package_upload: '更新客户端安装包',
+  client_package_delete: '删除客户端安装包',
 };
 
 function esc(v) {
@@ -622,7 +623,8 @@ async function loadClientDownload(platform = null) {
       <td>${(v.size / 1024 / 1024).toFixed(2)} MB</td>
       <td>${fmtTime(v.uploadedAt)}</td>
       <td>${esc(v.uploadedBy || '—')}</td>
-      <td><a class="btn small" href="${esc(v.downloadPath)}" target="_blank" rel="noopener">下载</a></td>
+      <td style="white-space:nowrap"><a class="btn small" href="${esc(v.downloadPath)}" target="_blank" rel="noopener">下载</a>
+        <button class="btn small danger" data-delete-client-version="${v.id}" data-client-version="${esc(v.version || '')}">删除</button></td>
     </tr>`).join('');
   const historyInfo = versions.length
     ? `<div class="tablewrap"><table><thead><tr><th>版本</th><th>文件名</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th><th>操作</th></tr></thead><tbody>${historyRows}</tbody></table></div>`
@@ -649,7 +651,7 @@ async function loadClientDownload(platform = null) {
       <h3 style="font-size:15px;margin-bottom:10px">历史版本（${versions.length}）</h3>
       ${historyInfo}
     </div>
-    <div class="hint">公开下载链接始终指向当前最新版本。上传新版本后旧版本会保留在历史版本，可按需单独下载；相同版本号再次上传会替换该版本记录。</div>`;
+    <div class="hint">公开下载链接始终指向当前最新版本。历史版本可按需单独下载或删除；当前最新版本不能删除，上传新版本后旧版本才会进入历史版本。相同版本号再次上传会替换该版本记录。</div>`;
 
   $$('[data-client-platform]').forEach(btn => btn.addEventListener('click', () => {
     loadClientDownload(btn.dataset.clientPlatform).catch(e => toast(e.message || String(e), true));
@@ -657,6 +659,21 @@ async function loadClientDownload(platform = null) {
   $('#copy-client-url').addEventListener('click', async () => {
     if (await copyText(link)) toast('下载链接已复制');
     else prompt('公开下载链接', link);
+  });
+  $$('[data-delete-client-version]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const version = btn.dataset.clientVersion || '';
+      if (!confirm(`确定删除 ${active.label} 历史版本 ${version} 吗？\n删除后该版本将无法下载，且不可恢复。`)) return;
+      btn.disabled = true;
+      try {
+        await api(`/api/admin/client-packages/${active.key}/${btn.dataset.deleteClientVersion}`, { method: 'DELETE' });
+        toast(`已删除 ${active.label} ${version}`);
+        await loadClientDownload(active.key);
+      } catch (e) {
+        btn.disabled = false;
+        toast(e.message || String(e), true);
+      }
+    });
   });
   $('#client-upload-open').addEventListener('click', () => openClientUploadDialog(active));
 }

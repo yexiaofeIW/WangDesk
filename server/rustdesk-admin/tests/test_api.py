@@ -493,6 +493,40 @@ def main():
     check("client package upload audited",
           "client_package_upload" in [r["action"] for r in body["audit"]])
 
+    # 删除历史客户端版本
+    st, _body = c.req(
+        "DELETE", f"/api/admin/client-packages/windows/{history[0]['id']}", token=""
+    )
+    check("client package delete requires admin", st == 401)
+    st, _body = c.req(
+        "DELETE", f"/api/admin/client-packages/windows/{latest['id']}"
+    )
+    check("current client package cannot be deleted", st == 409)
+    st, _body = c.req(
+        "DELETE", f"/api/admin/client-packages/macos/{history[0]['id']}"
+    )
+    check("client package delete checks platform", st == 404)
+    st, body = c.req(
+        "DELETE", f"/api/admin/client-packages/windows/{history[0]['id']}"
+    )
+    check("historical client package deleted",
+          st == 200 and body.get("deletedId") == history[0]["id"])
+    st, body = c.req("GET", "/api/admin/client-packages")
+    check("delete keeps current package and removes history",
+          st == 200 and body["packages"]["windows"]["version"] == "1.5.6"
+          and body["history"]["windows"] == [])
+    st, _body, _hdr = c.raw_req("GET", history[0]["downloadPath"], token="")
+    check("deleted historical download returns 404", st == 404)
+    st, downloaded, _hdr = c.raw_req("GET", "/download/client", token="")
+    check("current download still works after history delete",
+          st == 200 and downloaded == new_package_bytes)
+    old_file = srv.download_dir / (
+        "windows-" + hashlib.sha256(package_bytes).hexdigest()[:16] + ".zip")
+    check("deleted historical package file removed", not old_file.exists())
+    st, body = c.req("GET", "/api/admin/audit?limit=50")
+    check("client package delete audited",
+          "client_package_delete" in [r["action"] for r in body["audit"]])
+
     # 瑞星 logout 后 token 失效
     st, _ = c.req("POST", "/api/logout", {})
     check("logout", st == 200)
