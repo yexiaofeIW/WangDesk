@@ -129,6 +129,12 @@ pub fn init_sodium() {
 }
 
 pub fn global_init() -> bool {
+    {
+        let mut app_name = hbb_common::config::APP_NAME.write().unwrap();
+        if app_name.as_str() == "RustDesk" {
+            *app_name = "WangDesk".to_owned();
+        }
+    }
     init_sodium();
     #[cfg(all(target_os = "linux", feature = "drm"))]
     crate::platform::linux::dispatch_wayland_display_probe();

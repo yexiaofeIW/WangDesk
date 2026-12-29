@@ -35,6 +35,8 @@ class ManagedSession extends ChangeNotifier {
   List<ManagedDevice> _devices = const [];
   String? _devicesError;
   String? _deviceBindingError;
+  bool _dingTalkBound = false;
+  String _dingTalkNick = '';
 
   bool get initialized => _initialized;
   bool get configured => _configured;
@@ -47,6 +49,8 @@ class ManagedSession extends ChangeNotifier {
   List<ManagedDevice> get devices => _devices;
   String? get devicesError => _devicesError;
   String? get deviceBindingError => _deviceBindingError;
+  bool get dingTalkBound => _dingTalkBound;
+  String get dingTalkNick => _dingTalkNick;
 
   void restoreLocal() {
     if (_initialized) return;
@@ -106,6 +110,8 @@ class ManagedSession extends ChangeNotifier {
     _user = null;
     _devices = const [];
     _devicesError = null;
+    _dingTalkBound = false;
+    _dingTalkNick = '';
     await _clearStoredAuth();
     notifyListeners();
   }
@@ -127,6 +133,7 @@ class ManagedSession extends ChangeNotifier {
     _deviceBindingError = null;
     await _writeAuthPrefs();
     await _bindCurrentDevice();
+    await _refreshDingTalkBindingQuietly();
     notifyListeners();
   }
 
@@ -154,7 +161,62 @@ class ManagedSession extends ChangeNotifier {
     _deviceBindingError = null;
     await _writeAuthPrefs();
     await _bindCurrentDevice();
+    await _refreshDingTalkBindingQuietly();
     notifyListeners();
+  }
+
+  Future<ManagedDingTalkStart> startDingTalkLogin() {
+    if (!_configured) {
+      throw ManagedApiException('Connect to server first');
+    }
+    return ManagedApiClient.startDingTalk(_apiServer);
+  }
+
+  Future<ManagedDingTalkStart> startDingTalkBind() {
+    if (!_configured || !_loggedIn) {
+      throw ManagedApiException('Connect to server first');
+    }
+    return ManagedApiClient.startDingTalk(_apiServer,
+        accessToken: _accessToken);
+  }
+
+  Future<ManagedDingTalkPoll> pollDingTalk(
+    String state,
+    String pollToken,
+  ) {
+    return ManagedApiClient.pollDingTalk(_apiServer, state, pollToken);
+  }
+
+  Future<void> completeDingTalkLogin(ManagedLoginResult result) async {
+    if (!_configured) {
+      throw ManagedApiException('Connect to server first');
+    }
+    _accessToken = result.accessToken;
+    _user = result.user;
+    _loggedIn = true;
+    _devices = const [];
+    _devicesError = null;
+    _deviceBindingError = null;
+    await _writeAuthPrefs();
+    await _bindCurrentDevice();
+    await _refreshDingTalkBindingQuietly();
+    notifyListeners();
+  }
+
+  Future<void> refreshDingTalkBinding() async {
+    if (!_loggedIn || _accessToken.isEmpty) return;
+    final token = _accessToken;
+    final binding = await ManagedApiClient.dingTalkBinding(_apiServer, token);
+    if (!_loggedIn || _accessToken != token) return;
+    _dingTalkBound = binding['bound'] == true;
+    _dingTalkNick = '${binding['nick'] ?? ''}';
+    notifyListeners();
+  }
+
+  Future<void> _refreshDingTalkBindingQuietly() async {
+    try {
+      await refreshDingTalkBinding();
+    } catch (_) {}
   }
 
   Future<void> verifyInvite(String inviteCode) async {
@@ -263,6 +325,8 @@ class ManagedSession extends ChangeNotifier {
     _devices = const [];
     _devicesError = null;
     _deviceBindingError = null;
+    _dingTalkBound = false;
+    _dingTalkNick = '';
     await _clearStoredAuth();
     if (clearRememberedPasswords) {
       await _forgetPasswords(devices ?? const []);

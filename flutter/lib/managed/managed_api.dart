@@ -89,6 +89,34 @@ class ManagedLoginResult {
   final ManagedUser user;
 }
 
+class ManagedDingTalkStart {
+  ManagedDingTalkStart({
+    required this.state,
+    required this.pollToken,
+    required this.authorizeUrl,
+    required this.expiresIn,
+  });
+
+  final String state;
+  final String pollToken;
+  final String authorizeUrl;
+  final int expiresIn;
+}
+
+class ManagedDingTalkPoll {
+  ManagedDingTalkPoll({
+    required this.status,
+    this.login,
+    this.bound = false,
+    this.message,
+  });
+
+  final String status;
+  final ManagedLoginResult? login;
+  final bool bound;
+  final String? message;
+}
+
 class ManagedDevice {
   ManagedDevice({
     required this.id,
@@ -267,6 +295,81 @@ class ManagedApiClient {
     );
     _ensureSuccess(response);
     return _loginResult(response);
+  }
+
+  static Future<ManagedDingTalkStart> startDingTalk(
+    String apiServer, {
+    String? accessToken,
+  }) async {
+    final path = accessToken == null
+        ? '/api/client/dingtalk/login/start'
+        : '/api/client/dingtalk/bind/start';
+    final response = await _request(
+      () => http.post(
+        _uri(apiServer, path),
+        headers: accessToken == null ? _jsonHeaders : _authHeaders(accessToken),
+      ),
+    );
+    _ensureSuccess(response);
+    final data = _decodeObject(response);
+    final state = _readString(data, const ['state']);
+    final pollToken = _readString(data, const ['pollToken', 'poll_token']);
+    final authorizeUrl =
+        _readString(data, const ['authorizeUrl', 'authorize_url']);
+    final expiresIn = data['expiresIn'] is int
+        ? data['expiresIn'] as int
+        : int.tryParse('${data['expiresIn'] ?? ''}') ?? 300;
+    if (state.isEmpty || pollToken.isEmpty || authorizeUrl.isEmpty) {
+      throw ManagedApiException('Server response is invalid');
+    }
+    return ManagedDingTalkStart(
+      state: state,
+      pollToken: pollToken,
+      authorizeUrl: authorizeUrl,
+      expiresIn: expiresIn,
+    );
+  }
+
+  static Future<ManagedDingTalkPoll> pollDingTalk(
+    String apiServer,
+    String state,
+    String pollToken,
+  ) async {
+    final query = Uri(queryParameters: {
+      'state': state,
+      'pollToken': pollToken,
+    }).query;
+    final response = await _request(
+      () => http.get(
+        _uri(apiServer, '/api/client/dingtalk/poll?$query'),
+        headers: _jsonHeaders,
+      ),
+    );
+    _ensureSuccess(response);
+    final data = _decodeObject(response);
+    final status = _readString(data, const ['status']);
+    if (status == 'success' && data.containsKey('accessToken')) {
+      return ManagedDingTalkPoll(status: status, login: _loginResult(response));
+    }
+    return ManagedDingTalkPoll(
+      status: status,
+      bound: data['bound'] == true,
+      message: _readString(data, const ['message']),
+    );
+  }
+
+  static Future<Map<String, dynamic>> dingTalkBinding(
+    String apiServer,
+    String accessToken,
+  ) async {
+    final response = await _request(
+      () => http.get(
+        _uri(apiServer, '/api/client/dingtalk/binding'),
+        headers: _authHeaders(accessToken),
+      ),
+    );
+    _ensureSuccess(response);
+    return _decodeObject(response);
   }
 
   static ManagedLoginResult _loginResult(http.Response response) {

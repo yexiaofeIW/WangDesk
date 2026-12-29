@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import html
 import io
 import ipaddress
 import json
@@ -31,6 +32,9 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib import error as urllib_error
+from urllib import request as urllib_request
+from urllib.parse import urlencode
 
 ONLINE_WINDOW_SEC = 50  # 客户端空闲心跳默认 15s，留余量
 PBKDF2_ROUNDS = 120_000
@@ -39,6 +43,9 @@ SHARED_BOOK_NAME = "公司共享地址簿"
 MAX_BODY = 2 * 1024 * 1024
 MAX_CLIENT_PACKAGE = 256 * 1024 * 1024
 CLIENT_PLATFORMS = ("windows", "macos")
+DINGTALK_STATE_TTL = 300
+DINGTALK_STATES = {}
+DINGTALK_STATES_LOCK = threading.Lock()
 INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 # 集中下发的可选配置（客户端 1.5.5 接受的常见选项，来自 libs/base/src/config/keys.rs）
@@ -132,6 +139,99 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+class DingTalkError(Exception):
+    pass
+
+
+def dingtalk_oauth_config():
+    client_id = os.environ.get("RD_DINGTALK_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("RD_DINGTALK_CLIENT_SECRET", "").strip()
+    corp_id = os.environ.get("RD_DINGTALK_CORP_ID", "").strip()
+    redirect_uri = os.environ.get("RD_DINGTALK_REDIRECT_URI", "").strip()
+    if not (client_id and client_secret and corp_id and redirect_uri):
+        return None
+    return {
+        "clientId": client_id,
+        "clientSecret": client_secret,
+        "corpId": corp_id,
+        "redirectUri": redirect_uri,
+    }
+
+
+def dingtalk_authorize_url(config, state: str) -> str:
+    query = urlencode(
+        {
+            "redirect_uri": config["redirectUri"],
+            "response_type": "code",
+            "client_id": config["clientId"],
+            "scope": "openid corpid",
+            "state": state,
+            "prompt": "consent",
+        },
+        quote_via=quote,
+    )
+    return "https://login.dingtalk.com/oauth2/auth?" + query
+
+
+def dingtalk_http_json(method: str, url: str, payload=None, access_token: str = ""):
+    data = None
+    headers = {"Accept": "application/json"}
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if access_token:
+        headers["x-acs-dingtalk-access-token"] = access_token
+    request = urllib_request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib_request.urlopen(request, timeout=15) as response:
+            body = response.read().decode("utf-8")
+            return json.loads(body) if body else {}
+    except urllib_error.HTTPError as err:
+        try:
+            data = json.loads(err.read().decode("utf-8"))
+        except Exception:
+            data = {}
+        raise DingTalkError(
+            str(data.get("message") or data.get("code") or "钉钉服务请求失败")
+        )
+    except DingTalkError:
+        raise
+    except Exception:
+        traceback.print_exc()
+        raise DingTalkError("暂时无法连接钉钉服务")
+
+
+def dingtalk_api_base() -> str:
+    return os.environ.get("RD_DINGTALK_API_BASE", "https://api.dingtalk.com").rstrip("/")
+
+
+def dingtalk_exchange_code(config, code: str) -> str:
+    data = dingtalk_http_json(
+        "POST",
+        dingtalk_api_base() + "/v1.0/oauth2/userAccessToken",
+        {
+            "clientId": config["clientId"],
+            "clientSecret": config["clientSecret"],
+            "code": code,
+            "grantType": "authorization_code",
+        },
+    )
+    access_token = str(data.get("accessToken") or "").strip()
+    if not access_token:
+        raise DingTalkError("钉钉授权未返回访问凭证")
+    if str(data.get("corpId") or "").strip() != config["corpId"]:
+        raise DingTalkError("仅允许本企业成员登录")
+    return access_token
+
+
+def dingtalk_user_info(access_token: str) -> dict:
+    return dingtalk_http_json(
+        "GET",
+        dingtalk_api_base() + "/v1.0/contact/users/me",
+        access_token=access_token,
+    )
+
+
 def make_personal_guid(user_id: int) -> str:
     return f"p-{user_id}"
 
@@ -172,6 +272,12 @@ CREATE TABLE IF NOT EXISTS tokens (
     token TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
     created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dingtalk_bindings (
+    union_id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL UNIQUE,
+    nick TEXT NOT NULL DEFAULT '',
+    bound_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS invites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -693,6 +799,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client/bootstrap" and method == "GET":
             self.client_bootstrap()
             return True
+        if path == "/api/client/dingtalk/login/start" and method == "POST":
+            self.client_dingtalk_start("login")
+            return True
+        if path == "/api/client/dingtalk/bind/start" and method == "POST":
+            self.client_dingtalk_start("bind")
+            return True
+        if path == "/api/client/dingtalk/poll" and method == "GET":
+            self.client_dingtalk_poll(qs)
+            return True
+        if path == "/api/client/dingtalk/callback" and method == "GET":
+            self.client_dingtalk_callback(qs)
+            return True
+        if path == "/api/client/dingtalk/binding" and method == "GET":
+            self.client_dingtalk_binding()
+            return True
         if path == "/api/client/login" and method == "POST":
             self.client_login()
             return True
@@ -898,6 +1019,237 @@ class Handler(BaseHTTPRequestHandler):
             self.json(500, {"message": "client bootstrap is not configured"})
             return
         self.json(200, config)
+
+    def _dingtalk_callback_page(self, ok: bool, title: str, message: str):
+        color = "#0a7d32" if ok else "#b3261e"
+        body = f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(title)}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f2f4f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;color:#1f2937}}
+.card{{width:min(86vw,360px);padding:28px 24px;text-align:center;background:#fff;border-radius:16px;box-shadow:0 6px 24px #00000012}}
+.mark{{width:44px;height:44px;line-height:44px;margin:0 auto 14px;border-radius:50%;color:#fff;font-size:26px;background:{color}}}
+h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6472;margin:0}}
+</style></head><body><div class="card"><div class="mark">{'✓' if ok else '!'}</div>
+<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p></div></body></html>"""
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _dingtalk_login_user(self, union_id: str, nick: str) -> int:
+        binding = self.db.one(
+            "SELECT * FROM dingtalk_bindings WHERE union_id=?", (union_id,)
+        )
+        if binding:
+            row = self.db.one("SELECT * FROM users WHERE id=?", (binding["user_id"],))
+            if not row or row["disabled"]:
+                raise DingTalkError("该 WangDesk 账号已停用")
+            if nick:
+                self.db.exec(
+                    "UPDATE dingtalk_bindings SET nick=? WHERE union_id=?",
+                    (nick, union_id),
+                )
+            return int(row["id"])
+        base = "dingtalk_" + hashlib.sha256(union_id.encode("utf-8")).hexdigest()[:10]
+        uid = None
+        for attempt in range(10):
+            username = base if attempt == 0 else f"{base}_{attempt}"
+            try:
+                uid = self.db.create_user(
+                    username, secrets.token_urlsafe(32), nick or "钉钉用户", False
+                )
+                break
+            except sqlite3.IntegrityError:
+                continue
+        if uid is None:
+            raise DingTalkError("创建 WangDesk 账号失败")
+        try:
+            self.db.exec(
+                "INSERT INTO dingtalk_bindings(union_id,user_id,nick,bound_at) "
+                "VALUES(?,?,?,?)",
+                (union_id, uid, nick or "钉钉用户", now_ts()),
+            )
+        except sqlite3.IntegrityError:
+            existing = self.db.one(
+                "SELECT * FROM dingtalk_bindings WHERE union_id=?", (union_id,)
+            )
+            if existing:
+                return int(existing["user_id"])
+            raise
+        return int(uid)
+
+    def _dingtalk_bind_user(self, user_id: int, union_id: str, nick: str):
+        existing = self.db.one(
+            "SELECT * FROM dingtalk_bindings WHERE union_id=?", (union_id,)
+        )
+        if existing and int(existing["user_id"]) != int(user_id):
+            raise DingTalkError("该钉钉账号已绑定其他 WangDesk 账号")
+        mine = self.db.one(
+            "SELECT * FROM dingtalk_bindings WHERE user_id=?", (user_id,)
+        )
+        if mine and mine["union_id"] != union_id:
+            raise DingTalkError("当前 WangDesk 账号已绑定其他钉钉账号")
+        if existing:
+            self.db.exec(
+                "UPDATE dingtalk_bindings SET nick=?, bound_at=? WHERE union_id=?",
+                (nick or existing["nick"] or "", now_ts(), union_id),
+            )
+        else:
+            self.db.exec(
+                "INSERT INTO dingtalk_bindings(union_id,user_id,nick,bound_at) "
+                "VALUES(?,?,?,?)",
+                (union_id, user_id, nick or "", now_ts()),
+            )
+
+    def client_dingtalk_start(self, mode: str):
+        if mode not in ("login", "bind"):
+            return self.json(400, {"message": "无效的钉钉登录请求"})
+        user = None
+        if mode == "bind":
+            user = self.require_user()
+            if not user:
+                return
+        config = dingtalk_oauth_config()
+        if not config:
+            return self.json(503, {"message": "钉钉扫码登录尚未配置"})
+        now = now_ts()
+        state = secrets.token_urlsafe(24)
+        poll_token = secrets.token_urlsafe(24)
+        with DINGTALK_STATES_LOCK:
+            for key in list(DINGTALK_STATES):
+                if DINGTALK_STATES[key].get("expiresAt", 0) < now:
+                    del DINGTALK_STATES[key]
+            DINGTALK_STATES[state] = {
+                "pollToken": poll_token,
+                "mode": mode,
+                "userId": user["id"] if user else None,
+                "expiresAt": now + DINGTALK_STATE_TTL,
+                "status": "pending",
+                "message": "",
+            }
+        self.json(200, {
+            "authorizeUrl": dingtalk_authorize_url(config, state),
+            "state": state,
+            "pollToken": poll_token,
+            "expiresIn": DINGTALK_STATE_TTL,
+        })
+
+    def client_dingtalk_poll(self, qs):
+        state = (qs.get("state") or [""])[0].strip()
+        poll_token = (qs.get("pollToken") or [""])[0].strip()
+        with DINGTALK_STATES_LOCK:
+            rec = DINGTALK_STATES.get(state)
+            if not rec or not secrets.compare_digest(str(rec["pollToken"]), poll_token):
+                self.json(404, {"message": "扫码会话不存在"})
+                return
+            if rec["expiresAt"] < now_ts():
+                DINGTALK_STATES.pop(state, None)
+                self.json(200, {"status": "expired", "message": "二维码已过期，请重新获取"})
+                return
+            if rec["status"] in ("pending", "processing"):
+                self.json(200, {"status": "pending"})
+                return
+            if rec["status"] == "error":
+                DINGTALK_STATES.pop(state, None)
+                self.json(200, {"status": "error", "message": rec.get("message") or "钉钉登录失败"})
+                return
+            if rec["status"] != "success":
+                DINGTALK_STATES.pop(state, None)
+                self.json(200, {"status": "error", "message": "钉钉登录状态异常"})
+                return
+            mode = rec["mode"]
+            user_id = rec.get("userId")
+            DINGTALK_STATES.pop(state, None)
+        if mode == "bind":
+            self.json(200, {"status": "success", "bound": True})
+            return
+        row = self.db.one("SELECT * FROM users WHERE id=?", (user_id,))
+        if not row or row["disabled"]:
+            self.json(200, {"status": "error", "message": "该 WangDesk 账号已停用"})
+            return
+        token = self.db.create_token(row["id"])
+        self.db.audit(
+            row["username"], "client_dingtalk_login", "account",
+            "钉钉扫码登录成功", self.client_address[0],
+        )
+        self.json(200, {
+            "status": "success",
+            "accessToken": token,
+            "user": {
+                "id": str(row["id"]),
+                "username": row["username"],
+                "displayName": row["display_name"] or row["username"],
+                "isAdmin": bool(row["is_admin"]),
+            },
+        })
+
+    def client_dingtalk_callback(self, qs):
+        state = (qs.get("state") or [""])[0].strip()
+        auth_code = ((qs.get("authCode") or qs.get("code") or [""])[0]).strip()
+        denied = (qs.get("error") or [""])[0].strip()
+        if not state:
+            self._dingtalk_callback_page(False, "钉钉验证失败", "缺少钉钉授权状态，请返回 WangDesk 重试。")
+            return
+        now = now_ts()
+        with DINGTALK_STATES_LOCK:
+            rec = DINGTALK_STATES.get(state)
+            if not rec or rec["expiresAt"] < now:
+                self._dingtalk_callback_page(False, "二维码已过期", "请返回 WangDesk，重新生成二维码。")
+                return
+            if rec["status"] != "pending":
+                self._dingtalk_callback_page(False, "二维码已失效", "该二维码已使用或正在处理，请返回 WangDesk 重试。")
+                return
+            rec["status"] = "processing"
+        if denied or not auth_code:
+            message = "已取消钉钉授权，请返回 WangDesk 重试。" if denied else "缺少钉钉授权码，请返回 WangDesk 重试。"
+            with DINGTALK_STATES_LOCK:
+                rec["status"] = "error"
+                rec["message"] = message
+            self._dingtalk_callback_page(False, "钉钉验证失败", message)
+            return
+        try:
+            config = dingtalk_oauth_config()
+            if not config:
+                raise DingTalkError("钉钉扫码登录尚未配置")
+            access_token = dingtalk_exchange_code(config, auth_code)
+            info = dingtalk_user_info(access_token)
+            union_id = str(info.get("unionId") or info.get("unionid") or "").strip()
+            if not union_id:
+                raise DingTalkError("未获取到钉钉用户身份")
+            nick = str(info.get("nick") or "").strip()[:64]
+            if rec["mode"] == "bind":
+                self._dingtalk_bind_user(int(rec["userId"]), union_id, nick)
+                title = "绑定成功"
+                message = "请返回 WangDesk 查看绑定状态。"
+            else:
+                uid = self._dingtalk_login_user(union_id, nick)
+                rec["userId"] = uid
+                title = "登录成功"
+                message = "请返回 WangDesk 客户端。"
+            with DINGTALK_STATES_LOCK:
+                rec["status"] = "success"
+            self._dingtalk_callback_page(True, title, message)
+        except DingTalkError as exc:
+            message = str(exc) or "钉钉登录失败"
+            with DINGTALK_STATES_LOCK:
+                rec["status"] = "error"
+                rec["message"] = message
+            self._dingtalk_callback_page(False, "钉钉验证失败", message)
+        except Exception:
+            traceback.print_exc()
+            message = "钉钉登录处理失败，请稍后重试。"
+            with DINGTALK_STATES_LOCK:
+                rec["status"] = "error"
+                rec["message"] = message
+            self._dingtalk_callback_page(False, "钉钉验证失败", message)
+
+    def client_dingtalk_binding(self):
+        u = self.require_user()
+        if not u:
+            return
+        row = self.db.one(
+            "SELECT nick FROM dingtalk_bindings WHERE user_id=?", (u["id"],)
+        )
+        self.json(200, {"bound": bool(row), "nick": row["nick"] if row else ""})
 
     def client_login(self):
         data = self.read_json()

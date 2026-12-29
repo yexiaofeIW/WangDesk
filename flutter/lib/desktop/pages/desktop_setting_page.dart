@@ -28,6 +28,7 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
+import '../../managed/managed_dingtalk.dart';
 import '../../managed/managed_session.dart';
 
 const double _kTabWidth = 200;
@@ -2584,11 +2585,78 @@ class _ManagedAccountView extends StatelessWidget {
                   ],
                 ),
               ),
+              const _DingTalkBindingTile(),
               _Button('Logout', () => _logout(context)),
               _Button('Change server', () => _changeServer(context)),
             ])
           ],
         ).marginOnly(bottom: _kListViewBottomMargin);
+      },
+    );
+  }
+}
+
+class _DingTalkBindingTile extends StatefulWidget {
+  const _DingTalkBindingTile();
+
+  @override
+  State<_DingTalkBindingTile> createState() => _DingTalkBindingTileState();
+}
+
+class _DingTalkBindingTileState extends State<_DingTalkBindingTile> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ManagedSession.instance.loggedIn) {
+        ManagedSession.instance.refreshDingTalkBinding().catchError((_) {});
+      }
+    });
+  }
+
+  Future<void> _bind() async {
+    final bound = await showDingTalkQrDialog(context, binding: true);
+    if (bound == true && mounted) {
+      showToast('钉钉账号绑定成功');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ManagedSession.instance,
+      builder: (context, _) {
+        final session = ManagedSession.instance;
+        final theme = Theme.of(context);
+        final nick = session.dingTalkNick.trim();
+        return Padding(
+          padding: const EdgeInsets.only(left: 18, top: 8),
+          child: Row(
+            children: [
+              Icon(
+                session.dingTalkBound
+                    ? Icons.verified_user_outlined
+                    : Icons.link_outlined,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  session.dingTalkBound
+                      ? (nick.isEmpty ? '已绑定钉钉' : '已绑定钉钉：$nick')
+                      : '未绑定钉钉',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              if (!session.dingTalkBound)
+                TextButton.icon(
+                  onPressed: _bind,
+                  icon: const Icon(Icons.qr_code_2, size: 18),
+                  label: const Text('绑定钉钉'),
+                ),
+            ],
+          ),
+        );
       },
     );
   }

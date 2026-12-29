@@ -363,6 +363,92 @@ def main():
     })
     check("failed registration does not consume invite", st == 200 and body.get("accessToken"))
 
+    # 钉钉扫码登录 / 绑定（用假钉钉 API）
+    dt_env = {k: os.environ.get(k) for k in (
+        "RD_DINGTALK_CLIENT_ID", "RD_DINGTALK_CLIENT_SECRET",
+        "RD_DINGTALK_CORP_ID", "RD_DINGTALK_REDIRECT_URI")}
+    os.environ["RD_DINGTALK_CLIENT_ID"] = "ding-test-client"
+    os.environ["RD_DINGTALK_CLIENT_SECRET"] = "ding-test-secret"
+    os.environ["RD_DINGTALK_CORP_ID"] = "ding-test-corp"
+    os.environ["RD_DINGTALK_REDIRECT_URI"] = "https://rd.example.test/api/client/dingtalk/callback"
+    old_dingtalk_http = mod.dingtalk_http_json
+    dingtalk_user = {"unionId": "union-new-001", "nick": "钉钉测试用户"}
+
+    def fake_dingtalk_http(method, url, payload=None, access_token=""):
+        if url.endswith("/v1.0/oauth2/userAccessToken"):
+            if (payload or {}).get("code") == "other-corp":
+                return {"accessToken": "bad-user-token", "corpId": "other-corp"}
+            return {"accessToken": "ding-user-token", "corpId": "ding-test-corp"}
+        if url.endswith("/v1.0/contact/users/me"):
+            return dict(dingtalk_user)
+        raise AssertionError(url)
+
+    mod.dingtalk_http_json = fake_dingtalk_http
+    try:
+        st, body = c.req("POST", "/api/client/dingtalk/login/start")
+        check("dingtalk login start creates QR URL",
+              st == 200 and body["authorizeUrl"].startswith("https://login.dingtalk.com/oauth2/auth?")
+              and "scope=openid%20corpid" in body["authorizeUrl"])
+        dt_state = body["state"]
+        dt_poll = body["pollToken"]
+        st, body = c.req("GET", f"/api/client/dingtalk/poll?state={dt_state}&pollToken={dt_poll}")
+        check("dingtalk login starts pending", st == 200 and body["status"] == "pending")
+        st, page, _hdr = c.raw_req("GET", f"/api/client/dingtalk/callback?authCode=login-code&state={dt_state}")
+        check("dingtalk callback shows success page",
+              st == 200 and "登录成功" in page.decode("utf-8"))
+        st, body = c.req("GET", f"/api/client/dingtalk/poll?state={dt_state}&pollToken={dt_poll}")
+        first_login = body
+        check("dingtalk login returns managed login token",
+              st == 200 and body["status"] == "success"
+              and body["accessToken"] and body["user"]["username"].startswith("dingtalk_"))
+        st, body = c.req("GET", "/api/client/devices", token=first_login["accessToken"])
+        check("dingtalk login token is usable", st == 200 and isinstance(body.get("items"), list))
+
+        # 同一 unionId 再次扫码应复用同一账号，不重复建号
+        st, body = c.req("POST", "/api/client/dingtalk/login/start")
+        dt_state2 = body["state"]
+        dt_poll2 = body["pollToken"]
+        c.raw_req("GET", f"/api/client/dingtalk/callback?authCode=login-code2&state={dt_state2}")
+        st, body = c.req("GET", f"/api/client/dingtalk/poll?state={dt_state2}&pollToken={dt_poll2}")
+        check("dingtalk login reuses existing account",
+              st == 200 and body.get("user", {}).get("id") == first_login["user"]["id"]
+              and db.one("SELECT COUNT(*) AS n FROM users WHERE username LIKE 'dingtalk_%'")["n"] == 1)
+
+        # 已有账号扫码绑定
+        colleague = db.one("SELECT * FROM users WHERE username='colleague'")
+        st, body = c2.req("POST", "/api/client/dingtalk/bind/start", {})
+        dt_bind = body
+        check("dingtalk bind start works for logged-in user",
+              st == 200 and dt_bind.get("authorizeUrl") and dt_bind.get("state"))
+        dingtalk_user = {"unionId": "union-existing-001", "nick": "已绑定员工"}
+        st, page, _hdr = c.raw_req(
+            "GET", f"/api/client/dingtalk/callback?authCode=bind-code&state={dt_bind['state']}")
+        st, body = c.req(
+            "GET", f"/api/client/dingtalk/poll?state={dt_bind['state']}&pollToken={dt_bind['pollToken']}")
+        check("dingtalk bind completes", st == 200 and body["status"] == "success" and body.get("bound") is True)
+        st, body = c2.req("GET", "/api/client/dingtalk/binding")
+        check("dingtalk binding is reported for current account",
+              st == 200 and body["bound"] is True and body["nick"] == "已绑定员工")
+        check("dingtalk bind writes binding for existing account",
+              db.one("SELECT user_id FROM dingtalk_bindings WHERE union_id='union-existing-001'")["user_id"] == colleague["id"])
+
+        # 非本企业 CorpId 必须拒绝
+        st, body = c.req("POST", "/api/client/dingtalk/login/start")
+        dt_state3 = body["state"]
+        dt_poll3 = body["pollToken"]
+        st, page, _hdr = c.raw_req(
+            "GET", f"/api/client/dingtalk/callback?authCode=other-corp&state={dt_state3}")
+        st, body = c.req("GET", f"/api/client/dingtalk/poll?state={dt_state3}&pollToken={dt_poll3}")
+        check("dingtalk rejects non-company CorpId",
+              st == 200 and body["status"] == "error" and "仅允许本企业成员登录" in body.get("message", ""))
+    finally:
+        mod.dingtalk_http_json = old_dingtalk_http
+        for k, v in dt_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
     # 审计
     st, body = c.req("GET", "/api/admin/audit?limit=50")
     actions = [r["action"] for r in body["audit"]]

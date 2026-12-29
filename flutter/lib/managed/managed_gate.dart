@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' as material;
 
 import '../common.dart';
 import 'managed_api.dart';
+import 'managed_dingtalk.dart';
 import 'managed_session.dart';
 
 class ManagedGatePage extends StatelessWidget {
@@ -275,6 +276,21 @@ class _LoginFormState extends State<_LoginForm> {
     }
   }
 
+  Future<void> _dingTalkLogin() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await showDingTalkQrDialog(context);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -349,25 +365,35 @@ class _LoginFormState extends State<_LoginForm> {
             _busy ? translate('Logging in...') : translate('Login'),
           ),
         ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: _busy
-              ? null
-              : () => setState(() {
-                    _registerMode = true;
-                    _error = null;
-                  }),
-          child: Text(translate('Register account')),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _dingTalkLogin,
+          icon: const Icon(Icons.qr_code_2),
+          label: const Text('钉钉扫码登录'),
         ),
-        TextButton(
-          onPressed: _busy ? null : _changeServer,
-          child: Text(translate('Change server')),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _registerMode = true;
+                        _error = null;
+                      }),
+              child: Text(translate('Register account')),
+            ),
+            TextButton(
+              onPressed: _busy ? null : _changeServer,
+              child: Text(translate('Change server')),
+            ),
+            if (widget.onClose != null)
+              TextButton(
+                onPressed: _busy ? null : widget.onClose,
+                child: Text(translate('Close')),
+              ),
+          ],
         ),
-        if (widget.onClose != null)
-          TextButton(
-            onPressed: _busy ? null : widget.onClose,
-            child: Text(translate('Close')),
-          ),
       ],
     );
   }
