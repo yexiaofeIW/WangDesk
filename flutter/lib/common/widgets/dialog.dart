@@ -73,11 +73,6 @@ class RegexValidationRule extends ValidationRule {
 }
 
 void changeIdDialog() {
-  if (ManagedSession.instance.configured &&
-      ManagedSession.instance.user?.isAdmin != true) {
-    showToast(translate('Only administrators can change the device ID'));
-    return;
-  }
   var newId = "";
   var msg = "";
   var isInProgress = false;
@@ -135,6 +130,9 @@ void changeIdDialog() {
       }
       if (status.isEmpty) {
         // ok
+        if (ManagedSession.instance.configured) {
+          await ManagedSession.instance.onLocalDeviceIdChanged();
+        }
         close();
         return;
       }

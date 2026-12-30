@@ -31,6 +31,7 @@ class ManagedSession extends ChangeNotifier {
   String _relayServer = '';
   String _publicKey = '';
   String _accessToken = '';
+  String _localDeviceId = '';
   ManagedUser? _user;
   List<ManagedDevice> _devices = const [];
   String? _devicesError;
@@ -60,6 +61,7 @@ class ManagedSession extends ChangeNotifier {
   bool get dingTalkBound => _dingTalkBound;
   String get dingTalkNick => _dingTalkNick;
   String get currentVersion => _currentVersion;
+  String get localDeviceId => _localDeviceId;
   String get latestVersion => _latestVersion;
   String get releaseNotes => _releaseNotes;
   String get updateDownloadUrl => _updateDownloadUrl;
@@ -104,6 +106,24 @@ class ManagedSession extends ChangeNotifier {
     }
     _loggedIn = _accessToken.isNotEmpty;
     unawaited(checkForUpdate());
+    unawaited(refreshLocalDeviceId());
+  }
+
+  Future<void> refreshLocalDeviceId() async {
+    try {
+      final id = (await bind.mainGetMyId()).trim();
+      if (id.isNotEmpty && id != _localDeviceId) {
+        _localDeviceId = id;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> onLocalDeviceIdChanged() async {
+    await refreshLocalDeviceId();
+    if (!_configured || !_loggedIn) return;
+    await _bindCurrentDevice();
+    await refreshDevices();
   }
 
   Future<void> configureServer(String rawAddress) async {
@@ -138,6 +158,7 @@ class ManagedSession extends ChangeNotifier {
     await _clearStoredAuth();
     notifyListeners();
     unawaited(checkForUpdate());
+    unawaited(refreshLocalDeviceId());
   }
 
   Future<void> login(String username, String password) async {

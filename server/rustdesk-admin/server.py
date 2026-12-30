@@ -1583,7 +1583,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
         self.json(200, {"ok": True, "id": did, "owner": u["username"]})
 
     def client_check_device_id(self):
-        if not self.require_admin():
+        if not self.require_user():
             return
         data = self.read_json()
         if not isinstance(data, dict):

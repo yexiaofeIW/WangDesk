@@ -1122,9 +1122,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 password(context),
                 if (!ManagedSession.instance.configured)
                   _Card(title: '2FA', children: [tfa()]),
-                if (!isChangeIdDisabled() &&
-                    (!ManagedSession.instance.configured ||
-                        ManagedSession.instance.user?.isAdmin == true))
+                if (!isChangeIdDisabled())
                   _Card(title: 'ID', children: [changeId()]),
                 more(context),
               ]),

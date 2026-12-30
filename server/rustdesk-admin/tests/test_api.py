@@ -330,7 +330,7 @@ def main():
     st, body = c.req("POST", "/api/client/devices/check-id", {"id": "NEWID1234"})
     check("unused device ID is available", st == 200 and body.get("available"))
     st, body = ci.req("POST", "/api/client/devices/check-id", {"id": "NEWID1234"})
-    check("only admin may change device ID", st == 403)
+    check("signed-in user may check a new device ID", st == 200 and body.get("available"))
     st, body = c.req("POST", "/api/client/devices/check-id", {"id": "1bad"})
     check("invalid changed device ID is rejected", st == 400)
 
