@@ -419,8 +419,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                onPressed: () =>
-                    ManagedSession.instance.logout(clearServer: true),
+                onPressed: () => showManagedChangeServerDialog(context),
                 icon: const Icon(Icons.swap_horiz),
                 label: Text(translate('Change server')),
               ),

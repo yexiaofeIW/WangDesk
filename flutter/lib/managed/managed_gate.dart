@@ -108,7 +108,18 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
 }
 
 class _ServerSetupForm extends StatefulWidget {
-  const _ServerSetupForm({Key? key}) : super(key: key);
+  const _ServerSetupForm({
+    Key? key,
+    this.initialAddress,
+    this.title,
+    this.onCancel,
+    this.onConnected,
+  }) : super(key: key);
+
+  final String? initialAddress;
+  final String? title;
+  final VoidCallback? onCancel;
+  final VoidCallback? onConnected;
 
   @override
   State<_ServerSetupForm> createState() => _ServerSetupFormState();
@@ -118,6 +129,12 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
   final _addressController = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _addressController.text = widget.initialAddress ?? '';
+  }
 
   @override
   void dispose() {
@@ -138,6 +155,9 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
     });
     try {
       await ManagedSession.instance.configureServer(address);
+      if (mounted && widget.onConnected != null) {
+        widget.onConnected!();
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _error = _errorText(error));
@@ -155,7 +175,7 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
     return _ManagedFormScaffold(
       children: [
         Text(
-          translate('Connect to server'),
+          widget.title ?? translate('Connect to server'),
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall,
         ),
@@ -211,9 +231,58 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall,
         ),
+        if (widget.onCancel != null) ...[
+          const SizedBox(height: 4),
+          TextButton.icon(
+            onPressed: _busy ? null : widget.onCancel,
+            icon: const Icon(Icons.arrow_back, size: 18),
+            label: Text(translate('Back')),
+          ),
+        ],
       ],
     );
   }
+}
+
+Future<void> showManagedChangeServerDialog(BuildContext context) async {
+  if (!ManagedSession.instance.configured) return;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => material.Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: SizedBox(
+        width: 330,
+        height: 450,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: _ServerSetupForm(
+                initialAddress: ManagedSession.instance.serverUrl,
+                title: translate('Change server'),
+                onCancel: () => Navigator.of(dialogContext).pop(),
+                onConnected: () => Navigator.of(dialogContext).pop(),
+              ),
+            ),
+            Positioned(
+              top: 6,
+              right: 6,
+              child: IconButton(
+                tooltip: translate('Close'),
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                icon: const Icon(Icons.close, size: 20),
+                padding: EdgeInsets.zero,
+                constraints:
+                    const BoxConstraints.tightFor(width: 36, height: 36),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _LoginForm extends StatefulWidget {
