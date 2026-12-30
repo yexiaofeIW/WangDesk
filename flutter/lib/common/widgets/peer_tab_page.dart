@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:bot_toast/bot_toast.dart';
@@ -73,6 +74,7 @@ class _PeerTabPageState extends State<PeerTabPage>
     _TabEntry(const SizedBox.shrink()),
   ];
   RelativeRect? mobileTabContextMenuPos;
+  String _localDeviceId = '';
 
   final isOptVisiableFixed = isOptionFixed(kOptionPeerTabVisible);
 
@@ -89,7 +91,17 @@ class _PeerTabPageState extends State<PeerTabPage>
       gFFI.peerTabModel.setCurrentTab(ManagedSession.instance.loggedIn
           ? kManagedDevicesTabIndex
           : PeerTabIndex.recent.index);
+      unawaited(_loadLocalDeviceId());
     }
+  }
+
+  Future<void> _loadLocalDeviceId() async {
+    try {
+      final id = (await bind.mainGetMyId()).trim();
+      if (mounted && id.isNotEmpty) {
+        setState(() => _localDeviceId = id);
+      }
+    } catch (_) {}
   }
 
   Peer _managedDevicePeer(ManagedDevice device) {
@@ -115,7 +127,10 @@ class _PeerTabPageState extends State<PeerTabPage>
   }
 
   Widget _managedDeviceCard(ManagedDevice device) {
-    return ManagedDevicePeerCard(peer: _managedDevicePeer(device));
+    return ManagedDevicePeerCard(
+      peer: _managedDevicePeer(device),
+      isLocal: device.rustdeskId == _localDeviceId,
+    );
   }
 
   void _loadLocalOptions() {

@@ -32,12 +32,14 @@ class _PeerCard extends StatefulWidget {
   final PeerTabIndex tab;
   final Function(BuildContext, String) connect;
   final PopupMenuEntryBuilder popupMenuEntryBuilder;
+  final bool isLocal;
 
   const _PeerCard(
       {required this.peer,
       required this.tab,
       required this.connect,
       required this.popupMenuEntryBuilder,
+      this.isLocal = false,
       Key? key})
       : super(key: key);
 
@@ -203,6 +205,10 @@ class _PeerCardState extends State<_PeerCard>
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
+                        if (widget.isLocal) ...[
+                          const SizedBox(width: 6),
+                          const _LocalDeviceBadge(),
+                        ],
                       ]).marginOnly(top: isPortrait ? 0 : 2),
                       Row(
                         children: [
@@ -555,13 +561,43 @@ class _PeerCardState extends State<_PeerCard>
   bool get wantKeepAlive => true;
 }
 
+class _LocalDeviceBadge extends StatelessWidget {
+  const _LocalDeviceBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: accent.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '本机',
+        style: TextStyle(
+          color: accent,
+          fontSize: 10,
+          height: 1.2,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
 abstract class BasePeerCard extends StatelessWidget {
   final Peer peer;
   final PeerTabIndex tab;
   final EdgeInsets? menuPadding;
+  final bool isLocal;
 
   BasePeerCard(
-      {required this.peer, required this.tab, this.menuPadding, Key? key})
+      {required this.peer,
+      required this.tab,
+      this.menuPadding,
+      this.isLocal = false,
+      Key? key})
       : super(key: key);
 
   @override
@@ -569,6 +605,7 @@ abstract class BasePeerCard extends StatelessWidget {
     return _PeerCard(
       peer: peer,
       tab: tab,
+      isLocal: isLocal,
       connect: (BuildContext context, String id) =>
           connectInPeerTab(context, peer, tab),
       popupMenuEntryBuilder: _buildPopupMenuEntry,
@@ -1136,10 +1173,15 @@ class RecentPeerCard extends BasePeerCard {
 }
 
 class ManagedDevicePeerCard extends BasePeerCard {
-  ManagedDevicePeerCard({required Peer peer, EdgeInsets? menuPadding, Key? key})
+  ManagedDevicePeerCard(
+      {required Peer peer,
+      bool isLocal = false,
+      EdgeInsets? menuPadding,
+      Key? key})
       : super(
             peer: peer,
             tab: PeerTabIndex.recent,
+            isLocal: isLocal,
             menuPadding: menuPadding,
             key: key);
 
