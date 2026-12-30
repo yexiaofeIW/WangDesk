@@ -402,26 +402,32 @@ class _ConnectionPageState extends State<ConnectionPage>
           const SizedBox(height: 12),
           Row(
             children: [
-              FilledButton.icon(
+              FilledButton(
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 onPressed: () => showManagedAuthDialog(context),
-                icon: const Icon(Icons.login),
-                label: Text(translate('Login')),
+                child: Text(translate('Login')),
               ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
+              const SizedBox(width: 8),
+              OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 onPressed: () => showManagedChangeServerDialog(context),
-                icon: const Icon(Icons.swap_horiz),
-                label: Text(translate('Change server')),
+                child: Text(translate('Change server')),
               ),
             ],
           ),

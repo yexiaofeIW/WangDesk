@@ -211,16 +211,17 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
           _ManagedErrorMessage(message: _error!),
         ],
         const SizedBox(height: 20),
-        FilledButton.icon(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           onPressed: _busy ? null : _submit,
-          icon: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.login),
-          label: Text(
+          child: Text(
             _busy ? translate('Connecting...') : translate('Connect to server'),
           ),
         ),
@@ -233,10 +234,12 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
         ),
         if (widget.onCancel != null) ...[
           const SizedBox(height: 4),
-          TextButton.icon(
+          TextButton(
+            style: TextButton.styleFrom(
+              textStyle: const TextStyle(fontSize: 13),
+            ),
             onPressed: _busy ? null : widget.onCancel,
-            icon: const Icon(Icons.arrow_back, size: 18),
-            label: Text(translate('Back')),
+            child: Text(translate('Back')),
           ),
         ],
       ],
@@ -422,30 +425,41 @@ class _LoginFormState extends State<_LoginForm> {
           _ManagedErrorMessage(message: _error!),
         ],
         const SizedBox(height: 20),
-        FilledButton.icon(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           onPressed: _busy ? null : _submit,
-          icon: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.login),
-          label: Text(
+          child: Text(
             _busy ? translate('Logging in...') : translate('Login'),
           ),
         ),
         const SizedBox(height: 10),
-        OutlinedButton.icon(
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           onPressed: _busy ? null : _dingTalkLogin,
-          icon: const Icon(Icons.qr_code_2),
-          label: const Text('钉钉扫码登录'),
+          child: const Text('钉钉扫码登录'),
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text('还没有账号？', style: theme.textTheme.bodySmall),
             TextButton(
+              style: TextButton.styleFrom(
+                textStyle: const TextStyle(fontSize: 13),
+              ),
               onPressed: _busy
                   ? null
                   : () => setState(() {
@@ -640,21 +654,25 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           _ManagedErrorMessage(message: _error!),
         ],
         const SizedBox(height: 16),
-        FilledButton.icon(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           onPressed: _busy ? null : _submit,
-          icon: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.person_add_alt_1),
-          label: Text(
+          child: Text(
             _busy ? translate('Registering...') : translate('Register'),
           ),
         ),
         const SizedBox(height: 4),
         TextButton(
+          style: TextButton.styleFrom(
+            textStyle: const TextStyle(fontSize: 13),
+          ),
           onPressed: _busy ? null : widget.onBack,
           child: Text(translate('Back to login')),
         ),
@@ -707,21 +725,25 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           _ManagedErrorMessage(message: _error!),
         ],
         const SizedBox(height: 20),
-        FilledButton.icon(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
           onPressed: _busy ? null : _verifyInvite,
-          icon: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.verified_user_outlined),
-          label: Text(
+          child: Text(
             _busy ? translate('Verifying...') : translate('Verify invite code'),
           ),
         ),
         const SizedBox(height: 8),
         TextButton(
+          style: TextButton.styleFrom(
+            textStyle: const TextStyle(fontSize: 13),
+          ),
           onPressed: _busy ? null : widget.onBack,
           child: Text(translate('Back to login')),
         ),
