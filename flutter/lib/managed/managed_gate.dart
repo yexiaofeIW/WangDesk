@@ -194,11 +194,11 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: SizedBox(
           width: 330,
-          height: 450,
           child: Stack(
             children: [
-              Positioned.fill(
-                child: _LoginForm(startRegister: widget.startRegister),
+              _LoginForm(
+                startRegister: widget.startRegister,
+                shrinkWrap: true,
               ),
               Positioned(
                 top: 6,
@@ -229,6 +229,7 @@ class _ServerSetupForm extends StatefulWidget {
     this.onCancel,
     this.onConnected,
     this.compact = false,
+    this.shrinkWrap = false,
   }) : super(key: key);
 
   final String? initialAddress;
@@ -236,6 +237,7 @@ class _ServerSetupForm extends StatefulWidget {
   final VoidCallback? onCancel;
   final VoidCallback? onConnected;
   final bool compact;
+  final bool shrinkWrap;
 
   @override
   State<_ServerSetupForm> createState() => _ServerSetupFormState();
@@ -289,6 +291,7 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return _ManagedFormScaffold(
+      shrinkWrap: widget.shrinkWrap,
       children: [
         Text(
           widget.title ?? translate('Connect to server'),
@@ -385,17 +388,15 @@ Future<void> showManagedChangeServerDialog(BuildContext context) async {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: SizedBox(
         width: 330,
-        height: 450,
         child: Stack(
           children: [
-            Positioned.fill(
-              child: _ServerSetupForm(
-                initialAddress: ManagedSession.instance.serverUrl,
-                title: translate('Change server'),
-                compact: true,
-                onCancel: () => Navigator.of(dialogContext).pop(),
-                onConnected: () => Navigator.of(dialogContext).pop(),
-              ),
+            _ServerSetupForm(
+              initialAddress: ManagedSession.instance.serverUrl,
+              title: translate('Change server'),
+              compact: true,
+              shrinkWrap: true,
+              onCancel: () => Navigator.of(dialogContext).pop(),
+              onConnected: () => Navigator.of(dialogContext).pop(),
             ),
             Positioned(
               top: 6,
@@ -421,9 +422,11 @@ class _LoginForm extends StatefulWidget {
   const _LoginForm({
     Key? key,
     this.startRegister = false,
+    this.shrinkWrap = false,
   }) : super(key: key);
 
   final bool startRegister;
+  final bool shrinkWrap;
 
   @override
   State<_LoginForm> createState() => _LoginFormState();
@@ -500,9 +503,11 @@ class _LoginFormState extends State<_LoginForm> {
     if (_registerMode) {
       return _InvitationRegisterForm(
         onBack: () => setState(() => _registerMode = false),
+        shrinkWrap: widget.shrinkWrap,
       );
     }
     return _ManagedFormScaffold(
+      shrinkWrap: widget.shrinkWrap,
       children: [
         Text(
           translate('Login'),
@@ -601,9 +606,11 @@ class _InvitationRegisterForm extends StatefulWidget {
   const _InvitationRegisterForm({
     required this.onBack,
     Key? key,
+    this.shrinkWrap = false,
   }) : super(key: key);
 
   final VoidCallback onBack;
+  final bool shrinkWrap;
 
   @override
   State<_InvitationRegisterForm> createState() =>
@@ -705,6 +712,7 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
     final theme = Theme.of(context);
     return _ManagedFormScaffold(
       compact: true,
+      shrinkWrap: widget.shrinkWrap,
       children: [
         Text(
           translate('Register account'),
@@ -809,6 +817,7 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
       return _buildAccountForm(context);
     }
     return _ManagedFormScaffold(
+      shrinkWrap: widget.shrinkWrap,
       children: [
         Text(
           translate('Register account'),
@@ -868,45 +877,49 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
 }
 
 class _ManagedFormScaffold extends StatelessWidget {
-  const _ManagedFormScaffold({required this.children, this.compact = false});
+  const _ManagedFormScaffold({
+    required this.children,
+    this.compact = false,
+    this.shrinkWrap = false,
+  });
 
   final List<Widget> children;
   final bool compact;
+  final bool shrinkWrap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(compact ? 12 : 22),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Card(
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: Theme.of(context).dividerColor.withOpacity(0.4),
-                ),
-              ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  compact ? 16 : 24,
-                  24,
-                  compact ? 12 : 16,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
+    final content = SingleChildScrollView(
+      padding: EdgeInsets.all(compact ? 12 : 22),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: Theme.of(context).dividerColor.withOpacity(0.4),
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              24,
+              compact ? 16 : 24,
+              24,
+              compact ? 12 : 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
             ),
           ),
         ),
       ),
+    );
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: shrinkWrap ? content : Center(child: content),
     );
   }
 }
