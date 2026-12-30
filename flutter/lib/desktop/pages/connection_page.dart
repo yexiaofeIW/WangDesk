@@ -27,10 +27,12 @@ import '../../utils/multi_window_manager.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 
 class OnlineStatusWidget extends StatefulWidget {
-  const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
+  const OnlineStatusWidget(
+      {Key? key, this.onSvcStatusChanged, this.compact = false})
       : super(key: key);
 
   final VoidCallback? onSvcStatusChanged;
+  final bool compact;
 
   @override
   State<OnlineStatusWidget> createState() => _OnlineStatusWidgetState();
@@ -42,7 +44,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   final _svcIsUsingPublicServer = true.obs;
   Timer? _updateTimer;
 
-  double get em => 14.0;
+  double get em => widget.compact ? 12.0 : 14.0;
   double? get height => bind.isIncomingOnly() ? null : em * 3;
 
   void onUsePublicServerGuide() {
@@ -80,7 +82,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                   child: Text(translate("Start service"),
                       style: TextStyle(
                           decoration: TextDecoration.underline, fontSize: em)))
-              .marginOnly(left: em),
+              .marginOnly(left: widget.compact ? 6 : em),
         );
 
     setupServerWidget() => Flexible(
@@ -114,7 +116,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
           ),
         );
 
-    basicWidget() => Row(
+    basicWidget({required bool showSetup}) => Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Container(
@@ -130,31 +132,38 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                         : Color.fromARGB(255, 224, 79, 95)),
               ),
             ).marginSymmetric(horizontal: em),
-            Container(
-              width: isIncomingOnly ? 226 : null,
-              child: _buildConnStatusMsg(),
+            Flexible(
+              child: Container(
+                width: isIncomingOnly ? 226 : null,
+                child: _buildConnStatusMsg(),
+              ),
             ),
             // stop
             if (!isIncomingOnly) startServiceWidget(),
             // ready && public
             // No need to show the guide if is custom client.
-            if (!isIncomingOnly) setupServerWidget(),
+            if (!isIncomingOnly && showSetup) setupServerWidget(),
           ],
         );
 
     return Container(
       height: height,
-      child: Obx(() => isIncomingOnly
-          ? Column(
-              children: [
-                basicWidget(),
-                Align(
-                        child: startServiceWidget(),
-                        alignment: Alignment.centerLeft)
-                    .marginOnly(top: 2.0, left: 22.0),
-              ],
-            )
-          : basicWidget()),
+      child: Obx(() {
+        final showSetup = !_svcStopped.value &&
+            stateGlobal.svcStatus.value == SvcStatus.ready &&
+            _svcIsUsingPublicServer.value;
+        return isIncomingOnly
+            ? Column(
+                children: [
+                  basicWidget(showSetup: showSetup),
+                  Align(
+                          child: startServiceWidget(),
+                          alignment: Alignment.centerLeft)
+                      .marginOnly(top: 2.0, left: 22.0),
+                ],
+              )
+            : basicWidget(showSetup: showSetup);
+      }),
     ).paddingOnly(right: isIncomingOnly ? 8 : 0);
   }
 
@@ -169,6 +178,9 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
                   ? translate("not_ready_status")
                   : translate('Ready'),
       style: TextStyle(fontSize: em),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      softWrap: false,
     );
   }
 
@@ -358,26 +370,26 @@ class _ConnectionPageState extends State<ConnectionPage>
           const Expanded(
             child: Padding(
               padding: EdgeInsets.only(left: 2),
-              child: OnlineStatusWidget(),
+              child: OnlineStatusWidget(compact: true),
             ),
           ),
           if (!showInstall && ManagedSession.instance.configured)
             const _ManagedVersionFooter(),
           if (showInstall)
             Padding(
-              padding: const EdgeInsets.only(right: 20),
+              padding: const EdgeInsets.only(right: 16),
               child: SizedBox(
-                height: 26,
+                height: 24,
                 child: OutlinedButton(
                   onPressed: () async {
                     await rustDeskWinManager.closeAllSubWindows();
                     bind.mainGotoInstall();
                   },
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(0, 26),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 24),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: const TextStyle(fontSize: 14),
+                    textStyle: const TextStyle(fontSize: 12),
                   ),
                   child: Text(installed ? '安装此版本' : translate('Install')),
                 ),
@@ -825,12 +837,12 @@ class _ManagedVersionFooter extends StatelessWidget {
         if (session.updateAvailable) {
           return TextButton(
             style: TextButton.styleFrom(
-              minimumSize: const Size(0, 26),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 24),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               foregroundColor: theme.colorScheme.primary,
               textStyle: const TextStyle(
-                fontSize: 12,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -840,10 +852,10 @@ class _ManagedVersionFooter extends StatelessWidget {
         }
         if (session.currentVersion.isEmpty) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Text(
             'v${session.currentVersion}',
-            style: TextStyle(fontSize: 11, color: theme.hintColor),
+            style: TextStyle(fontSize: 10, color: theme.hintColor),
           ),
         );
       },
