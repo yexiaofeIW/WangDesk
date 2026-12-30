@@ -44,6 +44,10 @@ class _FirstRunWelcomeState extends State<_FirstRunWelcome> {
         setState(() => _error = _errorText(error));
       }
     } finally {
+      if (!ManagedSession.instance.loggedIn &&
+          ManagedSession.instance.configured) {
+        await ManagedSession.instance.logout(clearServer: true);
+      }
       if (mounted) {
         setState(() => _busy = false);
       }
@@ -224,7 +228,6 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
 class _ServerSetupForm extends StatefulWidget {
   const _ServerSetupForm({
     Key? key,
-    this.initialAddress,
     this.title,
     this.onCancel,
     this.onConnected,
@@ -232,7 +235,6 @@ class _ServerSetupForm extends StatefulWidget {
     this.shrinkWrap = false,
   }) : super(key: key);
 
-  final String? initialAddress;
   final String? title;
   final VoidCallback? onCancel;
   final VoidCallback? onConnected;
@@ -247,12 +249,6 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
   final _addressController = TextEditingController();
   bool _busy = false;
   String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _addressController.text = widget.initialAddress ?? '';
-  }
 
   @override
   void dispose() {
@@ -391,7 +387,6 @@ Future<void> showManagedChangeServerDialog(BuildContext context) async {
         child: Stack(
           children: [
             _ServerSetupForm(
-              initialAddress: ManagedSession.instance.serverUrl,
               title: translate('Change server'),
               compact: true,
               shrinkWrap: true,
