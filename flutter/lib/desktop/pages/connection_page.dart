@@ -852,7 +852,7 @@ class _ManagedVersionFooter extends StatelessWidget {
         }
         if (session.currentVersion.isEmpty) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.only(left: 6, right: 12),
           child: Text(
             'v${session.currentVersion}',
             style: TextStyle(fontSize: 10, color: theme.hintColor),
