@@ -81,9 +81,25 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
         child: SizedBox(
           width: 330,
           height: 450,
-          child: _LoginForm(
-            startRegister: widget.startRegister,
-            onClose: () => Navigator.of(context).pop(),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _LoginForm(startRegister: widget.startRegister),
+              ),
+              Positioned(
+                top: 6,
+                right: 6,
+                child: IconButton(
+                  tooltip: translate('Close'),
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close, size: 20),
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 36, height: 36),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -204,11 +220,9 @@ class _LoginForm extends StatefulWidget {
   const _LoginForm({
     Key? key,
     this.startRegister = false,
-    this.onClose,
   }) : super(key: key);
 
   final bool startRegister;
-  final VoidCallback? onClose;
 
   @override
   State<_LoginForm> createState() => _LoginFormState();
@@ -264,18 +278,6 @@ class _LoginFormState extends State<_LoginForm> {
     }
   }
 
-  Future<void> _changeServer() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await ManagedSession.instance.logout(clearServer: true);
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      }
-    }
-  }
-
   Future<void> _dingTalkLogin() async {
     if (_busy) return;
     setState(() {
@@ -297,7 +299,6 @@ class _LoginFormState extends State<_LoginForm> {
     if (_registerMode) {
       return _InvitationRegisterForm(
         onBack: () => setState(() => _registerMode = false),
-        onClose: widget.onClose,
       );
     }
     final session = ManagedSession.instance;
@@ -371,9 +372,10 @@ class _LoginFormState extends State<_LoginForm> {
           icon: const Icon(Icons.qr_code_2),
           label: const Text('钉钉扫码登录'),
         ),
-        Wrap(
-          alignment: WrapAlignment.center,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            Text('还没有账号？', style: theme.textTheme.bodySmall),
             TextButton(
               onPressed: _busy
                   ? null
@@ -383,15 +385,6 @@ class _LoginFormState extends State<_LoginForm> {
                       }),
               child: Text(translate('Register account')),
             ),
-            TextButton(
-              onPressed: _busy ? null : _changeServer,
-              child: Text(translate('Change server')),
-            ),
-            if (widget.onClose != null)
-              TextButton(
-                onPressed: _busy ? null : widget.onClose,
-                child: Text(translate('Close')),
-              ),
           ],
         ),
       ],
@@ -402,12 +395,10 @@ class _LoginFormState extends State<_LoginForm> {
 class _InvitationRegisterForm extends StatefulWidget {
   const _InvitationRegisterForm({
     required this.onBack,
-    this.onClose,
     Key? key,
   }) : super(key: key);
 
   final VoidCallback onBack;
-  final VoidCallback? onClose;
 
   @override
   State<_InvitationRegisterForm> createState() =>
@@ -598,11 +589,6 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           onPressed: _busy ? null : widget.onBack,
           child: Text(translate('Back to login')),
         ),
-        if (widget.onClose != null)
-          TextButton(
-            onPressed: _busy ? null : widget.onClose,
-            child: Text(translate('Close')),
-          ),
       ],
     );
   }
@@ -670,11 +656,6 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           onPressed: _busy ? null : widget.onBack,
           child: Text(translate('Back to login')),
         ),
-        if (widget.onClose != null)
-          TextButton(
-            onPressed: _busy ? null : widget.onClose,
-            child: Text(translate('Close')),
-          ),
       ],
     );
   }

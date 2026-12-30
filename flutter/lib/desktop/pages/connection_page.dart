@@ -420,9 +420,9 @@ class _ConnectionPageState extends State<ConnectionPage>
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: () =>
-                    showManagedAuthDialog(context, startRegister: true),
-                icon: const Icon(Icons.person_add_alt_1),
-                label: Text(translate('Register')),
+                    ManagedSession.instance.logout(clearServer: true),
+                icon: const Icon(Icons.swap_horiz),
+                label: Text(translate('Change server')),
               ),
             ],
           ),
