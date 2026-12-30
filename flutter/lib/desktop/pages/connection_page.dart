@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -346,8 +347,10 @@ class _ConnectionPageState extends State<ConnectionPage>
   }
 
   Widget _buildCompactFooter() {
-    final showInstall =
-        isWindows && !bind.isDisableInstallation() && !bind.mainIsInstalled();
+    final installed = bind.mainIsInstalled();
+    final showInstall = isWindows &&
+        !bind.isDisableInstallation() &&
+        (!installed || !_isRunningFromInstallDir());
     return SizedBox(
       height: 42,
       child: Row(
@@ -358,7 +361,8 @@ class _ConnectionPageState extends State<ConnectionPage>
               child: OnlineStatusWidget(),
             ),
           ),
-          if (ManagedSession.instance.configured) const _ManagedVersionFooter(),
+          if (!showInstall && ManagedSession.instance.configured)
+            const _ManagedVersionFooter(),
           if (showInstall)
             Padding(
               padding: const EdgeInsets.only(right: 20),
@@ -375,7 +379,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     textStyle: const TextStyle(fontSize: 14),
                   ),
-                  child: Text(translate('Install')),
+                  child: Text(installed ? '安装此版本' : translate('Install')),
                 ),
               ),
             ),
@@ -844,5 +848,20 @@ class _ManagedVersionFooter extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+bool _isRunningFromInstallDir() {
+  try {
+    final installedDir = bind.installInstallPath().trim();
+    if (installedDir.isEmpty) return false;
+    final currentDir = File(Platform.resolvedExecutable).parent.path;
+    String normalize(String value) => value
+        .replaceAll('\\', '/')
+        .replaceAll(RegExp(r'/+$'), '')
+        .toLowerCase();
+    return normalize(currentDir) == normalize(installedDir);
+  } catch (_) {
+    return false;
   }
 }
