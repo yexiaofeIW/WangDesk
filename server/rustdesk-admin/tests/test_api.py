@@ -601,6 +601,73 @@ def main():
     check("client package upload audited",
           "client_package_upload" in [r["action"] for r in body["audit"]])
 
+    # 更新说明 / 客户端版本查询 / 钉钉群通知
+    st, body = c.req("GET", "/api/client/latest-version", token="")
+    check("latest version endpoint is public",
+          st == 200 and body["version"] == "1.5.6"
+          and body["downloadUrl"].endswith("/download/client"))
+    st, _body = c2.req("PATCH", f"/api/admin/client-packages/windows/{latest['id']}",
+                       {"releaseNotes": "修复若干问题\n优化使用体验"})
+    check("release notes update requires admin", st == 403)
+    st, body = c.req("PATCH", f"/api/admin/client-packages/windows/{latest['id']}",
+                     {"releaseNotes": "修复若干问题\n优化使用体验"})
+    check("release notes saved", st == 200 and body.get("ok") is True)
+    st, body = c.req("GET", "/api/client/latest-version", token="")
+    check("latest version includes release notes and download url",
+          st == 200 and body["releaseNotes"] == "修复若干问题\n优化使用体验"
+          and body["sha256"] == hashlib.sha256(new_package_bytes).hexdigest())
+    st, _body = c.req("POST", f"/api/admin/client-packages/windows/{latest['id']}/notify", {})
+    check("robot notification requires configuration", st == 503)
+    dt_env = {k: os.environ.get(k) for k in (
+        "RD_DINGTALK_CLIENT_ID", "RD_DINGTALK_CLIENT_SECRET",
+        "RD_DINGTALK_CORP_ID", "RD_DINGTALK_REDIRECT_URI",
+        "RD_DINGTALK_ROBOT_CODE", "RD_DINGTALK_OPEN_CONVERSATION_ID")}
+    os.environ.update({
+        "RD_DINGTALK_CLIENT_ID": "ding-test-client",
+        "RD_DINGTALK_CLIENT_SECRET": "ding-test-secret",
+        "RD_DINGTALK_CORP_ID": "ding-test-corp",
+        "RD_DINGTALK_REDIRECT_URI": "https://rd.example.test/api/client/dingtalk/callback",
+        "RD_DINGTALK_ROBOT_CODE": "ding-test-robot",
+        "RD_DINGTALK_OPEN_CONVERSATION_ID": "cid-test-group",
+    })
+    old_dingtalk_http = mod.dingtalk_http_json
+    robot_calls = []
+
+    def fake_robot_http(method, url, payload=None, access_token=""):
+        if url.endswith("/v1.0/oauth2/accessToken"):
+            return {"accessToken": "app-access-token", "expireIn": 7200}
+        if url.endswith("/v1.0/robot/groupMessages/send"):
+            robot_calls.append((payload, access_token))
+            return {"processQueryKey": "process-1"}
+        raise AssertionError(url)
+
+    mod.dingtalk_http_json = fake_robot_http
+    try:
+        st, body = c.req(
+            "POST", f"/api/admin/client-packages/windows/{latest['id']}/notify", {})
+        check("robot notification sent", st == 200 and body.get("notifiedAt", 0) > 0)
+        check("robot notification uses configured robot and group",
+              len(robot_calls) == 1
+              and robot_calls[0][1] == "app-access-token"
+              and robot_calls[0][0]["robotCode"] == "ding-test-robot"
+              and robot_calls[0][0]["openConversationId"] == "cid-test-group"
+              and robot_calls[0][0]["msgKey"] == "sampleMarkdown")
+        robot_param = json.loads(robot_calls[0][0]["msgParam"])
+        check("robot notification has version notes and link",
+              "1.5.6" in robot_param["text"]
+              and "修复若干问题" in robot_param["text"]
+              and "/download/client" in robot_param["text"])
+        st, body = c.req("GET", "/api/admin/client-packages")
+        check("robot notification timestamp is stored",
+              body["packages"]["windows"]["notifiedAt"] > 0)
+    finally:
+        mod.dingtalk_http_json = old_dingtalk_http
+        for k, v in dt_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
     # 删除历史客户端版本
     st, _body = c.req(
         "DELETE", f"/api/admin/client-packages/windows/{history[0]['id']}", token=""

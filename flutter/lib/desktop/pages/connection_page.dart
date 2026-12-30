@@ -20,6 +20,7 @@ import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
 import '../../managed/managed_gate.dart';
 import '../../managed/managed_session.dart';
+import '../../managed/managed_update.dart';
 import '../../models/platform_model.dart';
 import '../../utils/multi_window_manager.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
@@ -357,6 +358,7 @@ class _ConnectionPageState extends State<ConnectionPage>
               child: OnlineStatusWidget(),
             ),
           ),
+          if (ManagedSession.instance.configured) const _ManagedVersionFooter(),
           if (showInstall)
             Padding(
               padding: const EdgeInsets.only(right: 20),
@@ -803,5 +805,44 @@ class _ConnectionPageState extends State<ConnectionPage>
     );
     return Container(
         constraints: const BoxConstraints(maxWidth: 600), child: w);
+  }
+}
+
+class _ManagedVersionFooter extends StatelessWidget {
+  const _ManagedVersionFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: ManagedSession.instance,
+      builder: (context, _) {
+        final session = ManagedSession.instance;
+        final theme = Theme.of(context);
+        if (session.updateAvailable) {
+          return TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 26),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: theme.colorScheme.primary,
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            onPressed: () => showManagedUpdateDialog(context),
+            child: Text('发现新版本 v${session.latestVersion}'),
+          );
+        }
+        if (session.currentVersion.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            'v${session.currentVersion}',
+            style: TextStyle(fontSize: 11, color: theme.hintColor),
+          ),
+        );
+      },
+    );
   }
 }

@@ -37,6 +37,14 @@ class ManagedSession extends ChangeNotifier {
   String? _deviceBindingError;
   bool _dingTalkBound = false;
   String _dingTalkNick = '';
+  String _currentVersion = '';
+  String _latestVersion = '';
+  String _releaseNotes = '';
+  String _updateDownloadUrl = '';
+  String _updateBuildDate = '';
+  bool _updateAvailable = false;
+  bool _updateChecked = false;
+  bool _checkingUpdate = false;
 
   bool get initialized => _initialized;
   bool get configured => _configured;
@@ -51,6 +59,14 @@ class ManagedSession extends ChangeNotifier {
   String? get deviceBindingError => _deviceBindingError;
   bool get dingTalkBound => _dingTalkBound;
   String get dingTalkNick => _dingTalkNick;
+  String get currentVersion => _currentVersion;
+  String get latestVersion => _latestVersion;
+  String get releaseNotes => _releaseNotes;
+  String get updateDownloadUrl => _updateDownloadUrl;
+  String get updateBuildDate => _updateBuildDate;
+  bool get updateAvailable => _updateAvailable;
+  bool get updateChecked => _updateChecked;
+  bool get checkingUpdate => _checkingUpdate;
 
   void restoreLocal() {
     if (_initialized) return;
@@ -87,6 +103,7 @@ class ManagedSession extends ChangeNotifier {
       } catch (_) {}
     }
     _loggedIn = _accessToken.isNotEmpty;
+    unawaited(checkForUpdate());
   }
 
   Future<void> configureServer(String rawAddress) async {
@@ -112,8 +129,15 @@ class ManagedSession extends ChangeNotifier {
     _devicesError = null;
     _dingTalkBound = false;
     _dingTalkNick = '';
+    _updateAvailable = false;
+    _updateChecked = false;
+    _latestVersion = '';
+    _releaseNotes = '';
+    _updateDownloadUrl = '';
+    _updateBuildDate = '';
     await _clearStoredAuth();
     notifyListeners();
+    unawaited(checkForUpdate());
   }
 
   Future<void> login(String username, String password) async {
@@ -219,6 +243,66 @@ class ManagedSession extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<String?> checkForUpdate() async {
+    if (!_configured) return null;
+    final apiServer = _apiServer;
+    _checkingUpdate = true;
+    notifyListeners();
+    try {
+      final current = (await bind.mainGetVersion()).trim();
+      if (!_configured || _apiServer != apiServer) return null;
+      _currentVersion = current;
+      final info = await ManagedApiClient.latestVersion(apiServer);
+      if (!_configured || _apiServer != apiServer) return null;
+      _updateChecked = true;
+      if (info == null) {
+        _latestVersion = '';
+        _releaseNotes = '';
+        _updateDownloadUrl = '';
+        _updateBuildDate = '';
+        _updateAvailable = false;
+        return null;
+      }
+      _latestVersion = info.version;
+      _releaseNotes = info.releaseNotes;
+      _updateBuildDate = info.buildDate;
+      _updateDownloadUrl = info.downloadUrl.isEmpty
+          ? '$apiServer/download/client'
+          : info.downloadUrl;
+      _updateAvailable = _isNewerVersion(info.version, current);
+      return null;
+    } catch (error) {
+      return error is ManagedApiException
+          ? error.displayText
+          : error.toString();
+    } finally {
+      _checkingUpdate = false;
+      notifyListeners();
+    }
+  }
+
+  bool _isNewerVersion(String latest, String current) {
+    List<int> parts(String value) => value
+        .split('+')
+        .first
+        .split('-')
+        .first
+        .split('.')
+        .map((part) => int.tryParse(part.trim()) ?? 0)
+        .toList();
+    final latestParts = parts(latest);
+    final currentParts = parts(current);
+    final length = latestParts.length > currentParts.length
+        ? latestParts.length
+        : currentParts.length;
+    for (var i = 0; i < length; i++) {
+      final left = i < latestParts.length ? latestParts[i] : 0;
+      final right = i < currentParts.length ? currentParts[i] : 0;
+      if (left != right) return left > right;
+    }
+    return false;
+  }
+
   Future<void> setPassword(
     String newPassword, {
     String currentPassword = '',
@@ -300,6 +384,13 @@ class ManagedSession extends ChangeNotifier {
       _idServer = '';
       _relayServer = '';
       _publicKey = '';
+      _updateAvailable = false;
+      _updateChecked = false;
+      _latestVersion = '';
+      _releaseNotes = '';
+      _updateDownloadUrl = '';
+      _updateBuildDate = '';
+      _currentVersion = '';
       await _clearServerPrefs();
       await _clearStoredServer();
     }

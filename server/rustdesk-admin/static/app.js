@@ -646,6 +646,14 @@ async function loadClientDownload(platform = null) {
       <label class="fld" style="margin-top:14px"><span>公开下载链接（无需管理员登录）</span>
         <input type="text" id="client-download-url" readonly value="${esc(link)}">
       </label>
+      ${pkg ? `<label class="fld" style="margin-top:14px"><span>更新说明（客户端更新弹窗和钉钉群通知共用）</span>
+        <textarea id="client-release-notes" style="min-height:90px;font-family:inherit">${esc(pkg.releaseNotes || '')}</textarea>
+      </label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn" id="client-save-notes">保存更新说明</button>
+        <button class="btn primary" id="client-send-notify">${pkg.notifiedAt ? '重新发送钉钉群通知' : '发送钉钉群通知'}</button>
+        <span class="small muted" id="client-notify-status">${pkg.notifiedAt ? '上次发送：' + fmtTime(pkg.notifiedAt) : '尚未发送群通知'}</span>
+      </div>` : ''}
     </div>
     <div class="card">
       <h3 style="font-size:15px;margin-bottom:10px">历史版本（${versions.length}）</h3>
@@ -675,6 +683,38 @@ async function loadClientDownload(platform = null) {
       }
     });
   });
+  if ($('#client-release-notes')) {
+    $('#client-save-notes').addEventListener('click', async () => {
+      const btn = $('#client-save-notes');
+      btn.disabled = true;
+      try {
+        await api(`/api/admin/client-packages/${active.key}/${pkg.id}`, {
+          method: 'PATCH', body: { releaseNotes: $('#client-release-notes').value },
+        });
+        toast('更新说明已保存');
+        await loadClientDownload(active.key);
+      } catch (e) {
+        btn.disabled = false;
+        toast(e.message || String(e), true);
+      }
+    });
+    $('#client-send-notify').addEventListener('click', async () => {
+      const notes = $('#client-release-notes').value.trim();
+      if (!notes) return toast('请先填写更新说明', true);
+      if (notes !== (pkg.releaseNotes || '').trim()) return toast('请先保存更新说明', true);
+      if (!confirm(`确定把 ${active.label} ${pkg.version} 的更新通知发送到钉钉群吗？\n\n${notes}`)) return;
+      const btn = $('#client-send-notify');
+      btn.disabled = true;
+      try {
+        await api(`/api/admin/client-packages/${active.key}/${pkg.id}/notify`, { method: 'POST' });
+        toast('钉钉群通知已发送');
+        await loadClientDownload(active.key);
+      } catch (e) {
+        btn.disabled = false;
+        toast(e.message || String(e), true);
+      }
+    });
+  }
   $('#client-upload-open').addEventListener('click', () => openClientUploadDialog(active));
 }
 

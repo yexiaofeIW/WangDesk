@@ -131,6 +131,24 @@ class ManagedDingTalkPoll {
   final String? message;
 }
 
+class ManagedVersionInfo {
+  ManagedVersionInfo({
+    required this.version,
+    required this.buildDate,
+    required this.releaseNotes,
+    required this.downloadUrl,
+    required this.sha256,
+    required this.size,
+  });
+
+  final String version;
+  final String buildDate;
+  final String releaseNotes;
+  final String downloadUrl;
+  final String sha256;
+  final int size;
+}
+
 class ManagedDevice {
   ManagedDevice({
     required this.id,
@@ -384,6 +402,30 @@ class ManagedApiClient {
     );
     _ensureSuccess(response);
     return _decodeObject(response);
+  }
+
+  static Future<ManagedVersionInfo?> latestVersion(String apiServer) async {
+    final response = await _request(
+      () => http.get(
+        _uri(apiServer, '/api/client/latest-version'),
+        headers: _jsonHeaders,
+      ),
+    );
+    if (response.statusCode == 404) return null;
+    _ensureSuccess(response);
+    final data = _decodeObject(response);
+    final version = _readString(data, const ['version']);
+    if (version.isEmpty) return null;
+    return ManagedVersionInfo(
+      version: version,
+      buildDate: _readString(data, const ['buildDate', 'build_date']),
+      releaseNotes: _readString(data, const ['releaseNotes', 'release_notes']),
+      downloadUrl: _readString(data, const ['downloadUrl', 'download_url']),
+      sha256: _readString(data, const ['sha256']),
+      size: data['size'] is int
+          ? data['size'] as int
+          : int.tryParse('${data['size'] ?? ''}') ?? 0,
+    );
   }
 
   static Future<void> setPassword(

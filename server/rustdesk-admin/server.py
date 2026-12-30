@@ -233,6 +233,55 @@ def dingtalk_user_info(access_token: str) -> dict:
     )
 
 
+def dingtalk_robot_config():
+    base = dingtalk_oauth_config()
+    if not base:
+        return None
+    robot_code = os.environ.get("RD_DINGTALK_ROBOT_CODE", "").strip()
+    open_conversation_id = os.environ.get(
+        "RD_DINGTALK_OPEN_CONVERSATION_ID", ""
+    ).strip()
+    if not robot_code or not open_conversation_id:
+        return None
+    return {
+        **base,
+        "robotCode": robot_code,
+        "openConversationId": open_conversation_id,
+    }
+
+
+def dingtalk_app_access_token(config) -> str:
+    data = dingtalk_http_json(
+        "POST",
+        dingtalk_api_base() + "/v1.0/oauth2/accessToken",
+        {
+            "appKey": config["clientId"],
+            "appSecret": config["clientSecret"],
+        },
+    )
+    token = str(data.get("accessToken") or "").strip()
+    if not token:
+        raise DingTalkError("钉钉应用未返回企业访问凭证")
+    return token
+
+
+def dingtalk_send_group_markdown(config, title: str, text: str) -> dict:
+    access_token = dingtalk_app_access_token(config)
+    return dingtalk_http_json(
+        "POST",
+        dingtalk_api_base() + "/v1.0/robot/groupMessages/send",
+        {
+            "robotCode": config["robotCode"],
+            "openConversationId": config["openConversationId"],
+            "msgKey": "sampleMarkdown",
+            "msgParam": json.dumps(
+                {"title": title, "text": text}, ensure_ascii=False
+            ),
+        },
+        access_token=access_token,
+    )
+
+
 def make_personal_guid(user_id: int) -> str:
     return f"p-{user_id}"
 
@@ -369,7 +418,9 @@ CREATE TABLE IF NOT EXISTS client_package_versions (
     size INTEGER NOT NULL,
     sha256 TEXT NOT NULL,
     uploaded_at INTEGER NOT NULL,
-    uploaded_by TEXT NOT NULL
+    uploaded_by TEXT NOT NULL,
+    release_notes TEXT NOT NULL DEFAULT '',
+    notified_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_client_package_versions_platform
     ON client_package_versions(platform, uploaded_at DESC, id DESC);
@@ -389,6 +440,7 @@ class Database:
             self.conn.executescript(SCHEMA)
             self._migrate_client_packages()
             self._migrate_user_password_state()
+            self._migrate_client_package_notes()
             self.conn.commit()
         self.ensure_system_records()
 
@@ -436,6 +488,24 @@ class Database:
         self.conn.execute(
             "UPDATE users SET has_password=0 WHERE username LIKE 'dingtalk!_%' ESCAPE '!'"
         )
+
+    def _migrate_client_package_notes(self):
+        columns = {
+            row[1]
+            for row in self.conn.execute(
+                "PRAGMA table_info(client_package_versions)"
+            ).fetchall()
+        }
+        if "release_notes" not in columns:
+            self.conn.execute(
+                "ALTER TABLE client_package_versions "
+                "ADD COLUMN release_notes TEXT NOT NULL DEFAULT ''"
+            )
+        if "notified_at" not in columns:
+            self.conn.execute(
+                "ALTER TABLE client_package_versions "
+                "ADD COLUMN notified_at INTEGER NOT NULL DEFAULT 0"
+            )
 
     def one(self, sql: str, args=()):
         with self.lock:
@@ -815,6 +885,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/client/bootstrap" and method == "GET":
             self.client_bootstrap()
             return True
+        if path == "/api/client/latest-version" and method == "GET":
+            self.client_latest_version(qs)
+            return True
         if path == "/api/client/dingtalk/login/start" and method == "POST":
             self.client_dingtalk_start("login")
             return True
@@ -990,8 +1063,17 @@ class Handler(BaseHTTPRequestHandler):
             self.admin_client_package_upload(m.group(1))
             return True
         m = re.fullmatch(r"/api/admin/client-packages/(windows|macos)/(\d+)", path)
+        if m and method in ("PATCH", "PUT"):
+            self.admin_client_package_notes(m.group(1), int(m.group(2)))
+            return True
         if m and method == "DELETE":
             self.admin_client_package_delete(m.group(1), int(m.group(2)))
+            return True
+        m = re.fullmatch(
+            r"/api/admin/client-packages/(windows|macos)/(\d+)/notify", path
+        )
+        if m and method == "POST":
+            self.admin_client_package_notify(m.group(1), int(m.group(2)))
             return True
         if path == "/api/admin/options" and method in ("GET",):
             return True
@@ -1038,6 +1120,37 @@ class Handler(BaseHTTPRequestHandler):
             self.json(500, {"message": "client bootstrap is not configured"})
             return
         self.json(200, config)
+
+    def client_latest_version(self, qs):
+        platform = ((qs.get("platform") or ["windows"])[0] or "windows").strip().lower()
+        if platform not in CLIENT_PLATFORMS:
+            self.json(400, {"message": "invalid platform"})
+            return
+        row = self._client_package_row(platform)
+        if not row:
+            self.json(404, {"message": "client package is not available"})
+            return
+        api_server = str(
+            self.client_bootstrap_config().get("apiServer") or ""
+        ).rstrip("/")
+        if not api_server:
+            host = (self.headers.get("Host") or "").strip()
+            if host:
+                api_server = "http://" + host
+        download_path = (
+            "/download/client"
+            if platform == "windows"
+            else "/download/client/" + platform
+        )
+        self.json(200, {
+            "platform": platform,
+            "version": row["version"],
+            "buildDate": row["build_date"],
+            "releaseNotes": row["release_notes"] or "",
+            "downloadUrl": api_server + download_path,
+            "size": row["size"],
+            "sha256": row["sha256"],
+        })
 
     def _dingtalk_callback_page(self, ok: bool, title: str, message: str):
         color = "#0a7d32" if ok else "#b3261e"
@@ -2228,6 +2341,8 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
             "sha256": row["sha256"],
             "uploadedAt": row["uploaded_at"],
             "uploadedBy": row["uploaded_by"],
+            "releaseNotes": row["release_notes"] or "",
+            "notifiedAt": row["notified_at"],
             "downloadPath": download_path,
         }
 
@@ -2292,6 +2407,81 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
         )
         self.json(200, {"ok": True, "deletedId": row["id"],
                         "fileDeleted": file_deleted})
+
+    def admin_client_package_notes(self, platform: str, version_id: int):
+        u = self.require_admin()
+        if not u:
+            return
+        row = self.db.one(
+            "SELECT * FROM client_package_versions WHERE id=? AND platform=?",
+            (version_id, platform),
+        )
+        if not row:
+            return self.json(404, {"error": "客户端版本不存在"})
+        data = self.read_json()
+        if not isinstance(data, dict):
+            return self.json(400, {"error": "invalid json"})
+        notes = str(data.get("releaseNotes") or "").strip()
+        if len(notes) > 4000:
+            return self.json(400, {"error": "更新说明不能超过 4000 字"})
+        self.db.exec(
+            "UPDATE client_package_versions SET release_notes=? WHERE id=?",
+            (notes, row["id"]),
+        )
+        self.db.audit(
+            u["username"], "client_package_notes", row["filename"],
+            "%s · %s" % (platform, row["version"]), self.client_address[0],
+        )
+        self.json(200, {"ok": True, "releaseNotes": notes})
+
+    def admin_client_package_notify(self, platform: str, version_id: int):
+        u = self.require_admin()
+        if not u:
+            return
+        row = self.db.one(
+            "SELECT * FROM client_package_versions WHERE id=? AND platform=?",
+            (version_id, platform),
+        )
+        if not row:
+            return self.json(404, {"error": "客户端版本不存在"})
+        latest = self._client_package_row(platform)
+        if not latest or latest["id"] != row["id"]:
+            return self.json(409, {"error": "只能发送当前最新版本的更新通知"})
+        notes = (row["release_notes"] or "").strip()
+        if not notes:
+            return self.json(400, {"error": "请先填写并保存更新说明"})
+        config = dingtalk_robot_config()
+        if not config:
+            return self.json(503, {"error": "钉钉群机器人尚未配置"})
+        api_server = str(
+            self.client_bootstrap_config().get("apiServer") or ""
+        ).rstrip("/")
+        if not api_server:
+            return self.json(500, {"error": "客户端下载地址未配置"})
+        download_url = (
+            api_server + "/download/client"
+            if platform == "windows"
+            else api_server + "/download/client/" + platform
+        )
+        title = "WangDesk 客户端更新 v%s" % row["version"]
+        parts = ["### %s" % title, "", "**构建日期：** %s" % (row["build_date"] or "-"), ""]
+        parts += [notes, "", "[点击下载最新版](%s)" % download_url]
+        text = "\n".join(parts)
+        try:
+            dingtalk_send_group_markdown(config, title, text)
+        except DingTalkError as exc:
+            traceback.print_exc()
+            return self.json(502, {"error": "钉钉群通知发送失败：%s" % exc})
+        notified_at = now_ts()
+        self.db.exec(
+            "UPDATE client_package_versions SET notified_at=? WHERE id=?",
+            (notified_at, row["id"]),
+        )
+        self.db.audit(
+            u["username"], "client_package_notify", row["filename"],
+            "%s · %s" % (platform, row["version"]), self.client_address[0],
+        )
+        self.json(200, {"ok": True, "notifiedAt": notified_at})
 
     def admin_client_package_upload(self, platform: str = "windows"):
         u = self.require_admin()

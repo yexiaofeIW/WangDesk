@@ -30,6 +30,7 @@ import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 import '../../managed/managed_dingtalk.dart';
 import '../../managed/managed_session.dart';
+import '../../managed/managed_update.dart';
 
 const double _kTabWidth = 150;
 const double _kTabHeight = 36;
@@ -3153,6 +3154,59 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('Version')}: $version')
                       .marginSymmetric(vertical: 4.0)),
+              AnimatedBuilder(
+                animation: ManagedSession.instance,
+                builder: (context, _) {
+                  final s = ManagedSession.instance;
+                  if (!s.configured) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 30),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            textStyle: const TextStyle(fontSize: 13),
+                          ),
+                          onPressed: s.checkingUpdate
+                              ? null
+                              : () async {
+                                  final error = await s.checkForUpdate();
+                                  if (!context.mounted) return;
+                                  if (error != null) {
+                                    showToast('检查更新失败：$error');
+                                    return;
+                                  }
+                                  if (s.updateAvailable) {
+                                    await showManagedUpdateDialog(context);
+                                  } else {
+                                    showToast('已是最新版本');
+                                  }
+                                },
+                          child: Text(s.checkingUpdate ? '检查中…' : '检查更新'),
+                        ),
+                        if (s.updateAvailable)
+                          TextButton(
+                            onPressed: () => showManagedUpdateDialog(context),
+                            child: Text('发现新版本 v${s.latestVersion}'),
+                          )
+                        else if (s.updateChecked)
+                          Text(
+                            '已是最新版本',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Theme.of(context).hintColor,
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               SelectionArea(
                   child: Text('${translate('Build Date')}: $buildDate')
                       .marginSymmetric(vertical: 4.0)),
