@@ -17,6 +17,7 @@ import 'package:flutter_hbb/desktop/screen/desktop_remote_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_terminal_screen.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/managed/managed_session.dart';
+import 'package:flutter_hbb/managed/managed_mobile.dart';
 import 'package:flutter_hbb/managed/managed_window.dart';
 import 'package:flutter_hbb/mcp/mcp_manager.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -202,6 +203,7 @@ void runMainApp(bool startService) async {
 
 void runMobileApp() async {
   await initEnv(kAppTypeMain);
+  if (isAndroid) ManagedSession.instance.restoreLocal();
   checkUpdate();
   if (isAndroid) androidChannelInit();
   if (isAndroid) platformFFI.syncAndroidServiceAppDirConfigPath();
@@ -533,7 +535,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               ? const DesktopTabPage()
               : isWeb
                   ? WebHomePage()
-                  : HomePage(),
+                  : isAndroid
+                      ? const ManagedMobileGate()
+                      : HomePage(),
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,

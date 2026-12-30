@@ -42,7 +42,7 @@ SHARED_BOOK_GUID = "shared-company"
 SHARED_BOOK_NAME = "公司共享地址簿"
 MAX_BODY = 2 * 1024 * 1024
 MAX_CLIENT_PACKAGE = 256 * 1024 * 1024
-CLIENT_PLATFORMS = ("windows", "macos")
+CLIENT_PLATFORMS = ("windows", "macos", "android")
 DINGTALK_STATE_TTL = 300
 DINGTALK_STATES = {}
 DINGTALK_STATES_LOCK = threading.Lock()
@@ -1058,11 +1058,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/admin/client-packages" and method == "GET":
             self.admin_client_packages_get()
             return True
-        m = re.fullmatch(r"/api/admin/client-packages/(windows|macos)", path)
+        m = re.fullmatch(r"/api/admin/client-packages/(windows|macos|android)", path)
         if m and method == "POST":
             self.admin_client_package_upload(m.group(1))
             return True
-        m = re.fullmatch(r"/api/admin/client-packages/(windows|macos)/(\d+)", path)
+        m = re.fullmatch(r"/api/admin/client-packages/(windows|macos|android)/(\d+)", path)
         if m and method in ("PATCH", "PUT"):
             self.admin_client_package_notes(m.group(1), int(m.group(2)))
             return True
@@ -1070,7 +1070,7 @@ class Handler(BaseHTTPRequestHandler):
             self.admin_client_package_delete(m.group(1), int(m.group(2)))
             return True
         m = re.fullmatch(
-            r"/api/admin/client-packages/(windows|macos)/(\d+)/notify", path
+            r"/api/admin/client-packages/(windows|macos|android)/(\d+)/notify", path
         )
         if m and method == "POST":
             self.admin_client_package_notify(m.group(1), int(m.group(2)))
@@ -2508,8 +2508,20 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
                 return self.json(400, {"error": "请上传有效的 zip 文件"})
             if "rustdesk.exe" not in names:
                 return self.json(400, {"error": "压缩包里没有找到 rustdesk.exe"})
+        if platform == "android":
+            try:
+                with zipfile.ZipFile(io.BytesIO(body)) as zf:
+                    names = zf.namelist()
+            except zipfile.BadZipFile:
+                return self.json(400, {"error": "请上传有效的 APK 文件"})
+            if "AndroidManifest.xml" not in names:
+                return self.json(400, {"error": "APK 压缩包里没有找到 AndroidManifest.xml"})
 
-        default_name = "rustdesk-windows.zip" if platform == "windows" else "rustdesk-macos.dmg"
+        default_name = {
+            "windows": "rustdesk-windows.zip",
+            "macos": "rustdesk-macos.dmg",
+            "android": "WangDesk-android.apk",
+        }[platform]
         filename = unquote(self.headers.get("X-Package-Filename") or default_name)
         filename = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()[:200]
         if not filename:
@@ -2518,6 +2530,8 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
             filename += ".zip"
         if platform == "macos" and not filename.lower().endswith(".dmg"):
             return self.json(400, {"error": "请上传 macOS 客户端 .dmg 文件"})
+        if platform == "android" and not filename.lower().endswith(".apk"):
+            return self.json(400, {"error": "请上传 Android 客户端 .apk 文件"})
         version = unquote(self.headers.get("X-Package-Version") or "").strip()[:64]
         build_date = unquote(self.headers.get("X-Package-Build-Date") or "").strip()[:32]
         if not version:
@@ -2525,7 +2539,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
 
         self.server.download_dir.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(body).hexdigest()
-        ext = ".dmg" if platform == "macos" else ".zip"
+        ext = {"windows": ".zip", "macos": ".dmg", "android": ".apk"}[platform]
         stored_name = "%s-%s%s" % (platform, digest[:16], ext)
         target = self.server.download_dir / stored_name
         tmp = target.with_name(stored_name + ".uploading")
@@ -2572,7 +2586,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
     def download_client_package(self, platform: str = "windows"):
         row = self._client_package_row(platform)
         if not row:
-            label = "macOS" if platform == "macos" else "Windows"
+            label = {"windows": "Windows", "macos": "macOS", "android": "Android"}[platform]
             return self.json(404, {"error": label + " 客户端安装包尚未上传"})
         self._send_client_package(row)
 
@@ -2599,9 +2613,12 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
             % (ascii_name, quote(row["filename"]))
         )
         self.send_response(200)
-        self.send_header("Content-Type",
-                         "application/x-apple-diskimage" if row["platform"] == "macos"
-                         else "application/zip")
+        content_type = {
+            "windows": "application/zip",
+            "macos": "application/x-apple-diskimage",
+            "android": "application/vnd.android.package-archive",
+        }[row["platform"]]
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(size))
         self.send_header("Content-Disposition", disposition)
         self.send_header("Cache-Control", "no-store")

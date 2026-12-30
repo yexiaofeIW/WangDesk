@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import '../models/platform_model.dart';
 import 'managed_api.dart';
 
+const kManagedDefaultServer = 'http://oodbqpoo.qicp.io:21114';
+
 class ManagedSession extends ChangeNotifier {
   ManagedSession._();
 
@@ -273,7 +275,11 @@ class ManagedSession extends ChangeNotifier {
       final current = (await bind.mainGetVersion()).trim();
       if (!_configured || _apiServer != apiServer) return null;
       _currentVersion = current;
-      final info = await ManagedApiClient.latestVersion(apiServer);
+      final info = await ManagedApiClient.latestVersion(
+        apiServer,
+        platform:
+            defaultTargetPlatform == TargetPlatform.android ? 'android' : null,
+      );
       if (!_configured || _apiServer != apiServer) return null;
       _updateChecked = true;
       if (info == null) {

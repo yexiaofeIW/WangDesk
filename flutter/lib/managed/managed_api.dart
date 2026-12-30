@@ -404,10 +404,16 @@ class ManagedApiClient {
     return _decodeObject(response);
   }
 
-  static Future<ManagedVersionInfo?> latestVersion(String apiServer) async {
+  static Future<ManagedVersionInfo?> latestVersion(
+    String apiServer, {
+    String? platform,
+  }) async {
+    final path = platform == null
+        ? '/api/client/latest-version'
+        : '/api/client/latest-version?platform=${Uri.encodeQueryComponent(platform)}';
     final response = await _request(
       () => http.get(
-        _uri(apiServer, '/api/client/latest-version'),
+        _uri(apiServer, path),
         headers: _jsonHeaders,
       ),
     );

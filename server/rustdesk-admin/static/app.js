@@ -599,6 +599,7 @@ async function loadClientDownload(platform = null) {
   const platforms = [
     { key: 'windows', label: 'Windows 客户端', note: 'Windows x64 · zip', ext: '.zip', accept: '.zip,application/zip', content: 'application/zip', link: '/download/client' },
     { key: 'macos', label: 'macOS 客户端', note: 'Apple Silicon（arm64）· DMG', ext: '.dmg', accept: '.dmg,application/x-apple-diskimage', content: 'application/x-apple-diskimage', link: '/download/client/macos' },
+    { key: 'android', label: 'Android 主控端', note: 'Android · APK', ext: '.apk', accept: '.apk,application/vnd.android.package-archive', content: 'application/vnd.android.package-archive', link: '/download/client/android' },
   ];
   const active = platforms.find(p => p.key === S.clientPlatform) || platforms[0];
   S.clientPlatform = active.key;

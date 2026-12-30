@@ -15,8 +15,6 @@ class ManagedGatePage extends StatelessWidget {
   }
 }
 
-const _kDefaultManagedServer = 'http://oodbqpoo.qicp.io:21114';
-
 class _FirstRunWelcome extends StatefulWidget {
   const _FirstRunWelcome();
 
@@ -37,7 +35,7 @@ class _FirstRunWelcomeState extends State<_FirstRunWelcome> {
       _error = null;
     });
     try {
-      await ManagedSession.instance.configureServer(_kDefaultManagedServer);
+      await ManagedSession.instance.configureServer(kManagedDefaultServer);
       await showDingTalkQrDialog(navigator.context);
     } catch (error) {
       if (mounted) {

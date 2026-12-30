@@ -487,9 +487,10 @@ def main():
     st, body = c.req("GET", "/api/admin/client-package")
     check("client package starts empty", st == 200 and body["package"] is None)
     st, body = c.req("GET", "/api/admin/client-packages")
-    check("client package slots exist for windows and macos",
-          st == 200 and set(body["packages"]) == {"windows", "macos"}
-          and body["packages"]["windows"] is None and body["packages"]["macos"] is None)
+    check("client package slots exist for windows, macos and android",
+          st == 200 and set(body["packages"]) == {"windows", "macos", "android"}
+          and body["packages"]["windows"] is None and body["packages"]["macos"] is None
+          and body["packages"]["android"] is None)
     st, _body, _hdr = c.raw_req("GET", "/download/client", token="")
     check("client package download 404 before upload", st == 404)
     st, _body, _hdr = c.raw_req("GET", "/download/client/macos", token="")
@@ -565,6 +566,44 @@ def main():
     st, downloaded, hdr = c.raw_req("GET", "/download/client", token="")
     check("windows download unchanged after macos upload",
           st == 200 and downloaded == package_bytes)
+
+    apk_buf = io.BytesIO()
+    with zipfile.ZipFile(apk_buf, "w") as zf:
+        zf.writestr("AndroidManifest.xml", b"test-android-manifest")
+        zf.writestr("classes.dex", b"test-android-apk-binary")
+    apk_bytes = apk_buf.getvalue()
+    apk_headers = {
+        "Content-Type": "application/vnd.android.package-archive",
+        "X-Package-Filename": "WangDesk-1.5.5.apk",
+        "X-Package-Version": "1.5.5",
+        "X-Package-Build-Date": "2026-12-27",
+    }
+    st, _body, _hdr = c.raw_req(
+        "POST", "/api/admin/client-packages/android", data=apk_bytes,
+        headers={**apk_headers, "X-Package-Filename": "not-an-apk.zip"})
+    check("android client package must be apk", st == 400)
+    st, payload, _hdr = c.raw_req(
+        "POST", "/api/admin/client-packages/android", data=apk_bytes,
+        headers=apk_headers)
+    android_info = json.loads(payload).get("package") or {}
+    check("android client package uploaded",
+          st == 200 and android_info.get("platform") == "android"
+          and android_info.get("filename") == "WangDesk-1.5.5.apk"
+          and android_info.get("size") == len(apk_bytes)
+          and android_info.get("sha256") == hashlib.sha256(apk_bytes).hexdigest())
+    st, android_downloaded, hdr = c.raw_req(
+        "GET", "/download/client/android", token="")
+    check("public android client package download",
+          st == 200 and android_downloaded == apk_bytes
+          and hdr.get("Content-Type") == "application/vnd.android.package-archive"
+          and "attachment" in (hdr.get("Content-Disposition") or ""))
+    st, body = c.req("GET", "/api/client/latest-version?platform=android", token="")
+    check("android latest version endpoint uses android package",
+          st == 200 and body["version"] == "1.5.5"
+          and body["downloadUrl"].endswith("/download/client/android"))
+    st, body = c.req("GET", "/api/admin/client-packages")
+    check("android package appears in admin payload",
+          st == 200 and body["packages"]["android"]["version"] == "1.5.5")
 
     new_zbuf = io.BytesIO()
     with zipfile.ZipFile(new_zbuf, "w") as zf:
