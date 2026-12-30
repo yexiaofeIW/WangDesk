@@ -40,8 +40,8 @@ const double _kContentHSubMargin = _kContentHMargin + 33;
 const double _kCheckBoxLeftMargin = 10;
 const double _kRadioLeftMargin = 10;
 const double _kListViewBottomMargin = 16;
-const double _kTitleFontSize = 16;
-const double _kContentFontSize = 14;
+const double _kTitleFontSize = 15;
+const double _kContentFontSize = 13;
 const Color _accentColor = MyTheme.accent;
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
@@ -281,31 +281,45 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
-      body: _buildBlock(
-        children: <Widget>[
-          SizedBox(
-            width: _kTabWidth,
-            child: Column(
-              children: [
-                _header(context),
-                Flexible(child: _listView(tabs: _settingTabs())),
-              ],
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Container(
-              color: Theme.of(context).colorScheme.background,
-              child: PageView(
-                controller: controller,
-                physics: NeverScrollableScrollPhysics(),
-                children: _children(),
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          titleLarge: theme.textTheme.titleLarge?.copyWith(fontSize: 16),
+          titleSmall: theme.textTheme.titleSmall?.copyWith(fontSize: 13),
+          bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 13),
+          bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+          bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+          labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 13),
+          headlineSmall: theme.textTheme.headlineSmall?.copyWith(fontSize: 18),
+        ),
+      ),
+      child: Scaffold(
+        backgroundColor: theme.colorScheme.background,
+        body: _buildBlock(
+          children: <Widget>[
+            SizedBox(
+              width: _kTabWidth,
+              child: Column(
+                children: [
+                  _header(context),
+                  Flexible(child: _listView(tabs: _settingTabs())),
+                ],
               ),
             ),
-          )
-        ],
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: Container(
+                color: theme.colorScheme.background,
+                child: PageView(
+                  controller: controller,
+                  physics: NeverScrollableScrollPhysics(),
+                  children: _children(),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

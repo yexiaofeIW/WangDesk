@@ -11,7 +11,7 @@ class ManagedGatePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _ServerSetupForm();
+    return const _ServerSetupForm(compact: true);
   }
 }
 
@@ -65,11 +65,11 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
     return Theme(
       data: theme.copyWith(
         textTheme: theme.textTheme.copyWith(
-          headlineSmall: theme.textTheme.headlineSmall?.copyWith(fontSize: 20),
-          bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 14),
+          headlineSmall: theme.textTheme.headlineSmall?.copyWith(fontSize: 18),
+          bodyLarge: theme.textTheme.bodyLarge?.copyWith(fontSize: 13),
           bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 12),
           bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-          labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 14),
+          labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 13),
         ),
         visualDensity: VisualDensity.compact,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
