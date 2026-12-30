@@ -388,7 +388,6 @@ class _LoginFormState extends State<_LoginForm> {
         onBack: () => setState(() => _registerMode = false),
       );
     }
-    final session = ManagedSession.instance;
     return _ManagedFormScaffold(
       children: [
         Text(
@@ -396,13 +395,7 @@ class _LoginFormState extends State<_LoginForm> {
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall,
         ),
-        const SizedBox(height: 8),
-        Text(
-          session.serverName,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
         TextField(
           controller: _usernameController,
           autofocus: true,
@@ -698,7 +691,6 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final session = ManagedSession.instance;
     if (_inviteVerified) {
       return _buildAccountForm(context);
     }
@@ -709,13 +701,7 @@ class _InvitationRegisterFormState extends State<_InvitationRegisterForm> {
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall,
         ),
-        const SizedBox(height: 8),
-        Text(
-          session.serverName,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         TextField(
           controller: _inviteController,
           autofocus: true,
