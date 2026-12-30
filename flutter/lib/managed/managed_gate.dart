@@ -11,7 +11,117 @@ class ManagedGatePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _ServerSetupForm(compact: true);
+    return const _FirstRunWelcome();
+  }
+}
+
+const _kDefaultManagedServer = 'http://oodbqpoo.qicp.io:21114';
+
+class _FirstRunWelcome extends StatefulWidget {
+  const _FirstRunWelcome();
+
+  @override
+  State<_FirstRunWelcome> createState() => _FirstRunWelcomeState();
+}
+
+class _FirstRunWelcomeState extends State<_FirstRunWelcome> {
+  bool _busy = false;
+  bool _manual = false;
+  String? _error;
+
+  Future<void> _dingTalkLogin() async {
+    if (_busy) return;
+    final navigator = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ManagedSession.instance.configureServer(_kDefaultManagedServer);
+      await showDingTalkQrDialog(navigator.context);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = _errorText(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_manual) {
+      return _ServerSetupForm(
+        compact: true,
+        onCancel: () => setState(() {
+          _manual = false;
+          _error = null;
+        }),
+      );
+    }
+    final theme = Theme.of(context);
+    return _ManagedFormScaffold(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: loadIcon(56),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          '欢迎使用 WangDesk',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: theme.textTheme.titleLarge?.color,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '使用企业钉钉扫码，自动配置服务器并登录。',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 12),
+        ),
+        const SizedBox(height: 22),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            textStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          onPressed: _busy ? null : _dingTalkLogin,
+          child: Text(_busy ? '正在配置服务器…' : '钉钉扫码登录'),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '仅限本企业成员 · 首次扫码自动创建 WangDesk 账号',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall,
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          _ManagedErrorMessage(message: _error!),
+        ],
+        const SizedBox(height: 8),
+        TextButton(
+          style: TextButton.styleFrom(
+            textStyle: const TextStyle(fontSize: 13),
+          ),
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                    _manual = true;
+                    _error = null;
+                  }),
+          child: const Text('手动输入服务器地址'),
+        ),
+      ],
+    );
   }
 }
 

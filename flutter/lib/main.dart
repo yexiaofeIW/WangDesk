@@ -175,6 +175,12 @@ void runMainApp(bool startService) async {
         );
         await windowManager.center();
       }
+    } else {
+      await windowManager.setSize(
+        kManagedCompactWindowSize,
+        ignoreDevicePixelRatio: true,
+      );
+      await windowManager.center();
     }
     // Check the startup argument, if we successfully handle the argument, we keep the main window hidden.
     final handledByUniLinks = await initUniLinks();
