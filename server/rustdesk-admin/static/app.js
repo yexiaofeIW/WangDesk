@@ -620,6 +620,7 @@ async function loadClientDownload(platform = null) {
       <td>${esc(v.version || '—')}</td>
       <td>${esc(v.filename)}</td>
       <td>${esc(v.buildDate || '—')}</td>
+      <td class="small" style="white-space:pre-wrap;word-break:break-word;min-width:220px;max-width:420px;vertical-align:top">${esc(v.releaseNotes || '—')}</td>
       <td>${(v.size / 1024 / 1024).toFixed(2)} MB</td>
       <td>${fmtTime(v.uploadedAt)}</td>
       <td>${esc(v.uploadedBy || '—')}</td>
@@ -627,7 +628,7 @@ async function loadClientDownload(platform = null) {
         <button class="btn small danger" data-delete-client-version="${v.id}" data-client-version="${esc(v.version || '')}">删除</button></td>
     </tr>`).join('');
   const historyInfo = versions.length
-    ? `<div class="tablewrap"><table><thead><tr><th>版本</th><th>文件名</th><th>构建日期</th><th>大小</th><th>上传时间</th><th>上传人</th><th>操作</th></tr></thead><tbody>${historyRows}</tbody></table></div>`
+    ? `<div class="tablewrap"><table><thead><tr><th>版本</th><th>文件名</th><th>构建日期</th><th>更新说明</th><th>大小</th><th>上传时间</th><th>上传人</th><th>操作</th></tr></thead><tbody>${historyRows}</tbody></table></div>`
     : '<div class="small muted">暂无历史版本。上传新版本后，旧版本会保留在这里。</div>';
 
   $('#main').innerHTML = `
