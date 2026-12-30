@@ -114,12 +114,14 @@ class _ServerSetupForm extends StatefulWidget {
     this.title,
     this.onCancel,
     this.onConnected,
+    this.compact = false,
   }) : super(key: key);
 
   final String? initialAddress;
   final String? title;
   final VoidCallback? onCancel;
   final VoidCallback? onConnected;
+  final bool compact;
 
   @override
   State<_ServerSetupForm> createState() => _ServerSetupFormState();
@@ -177,16 +179,21 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
         Text(
           widget.title ?? translate('Connect to server'),
           textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontSize: widget.compact ? 18 : null,
+            fontWeight: widget.compact ? FontWeight.w600 : null,
+          ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: widget.compact ? 6 : 10),
         Text(
           translate(
               'Enter your RustDesk server address to configure this client.'),
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontSize: widget.compact ? 12 : null,
+          ),
         ),
-        const SizedBox(height: 26),
+        SizedBox(height: widget.compact ? 16 : 26),
         TextField(
           controller: _addressController,
           autofocus: true,
@@ -199,11 +206,16 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
               setState(() => _error = null);
             }
           },
+          style: widget.compact ? const TextStyle(fontSize: 11) : null,
           decoration: InputDecoration(
             labelText: translate('Server address'),
             hintText: 'rd.example.com',
             prefixIcon: const Icon(Icons.link),
             border: const OutlineInputBorder(),
+            labelStyle: widget.compact ? const TextStyle(fontSize: 12) : null,
+            floatingLabelStyle:
+                widget.compact ? const TextStyle(fontSize: 12) : null,
+            hintStyle: widget.compact ? const TextStyle(fontSize: 12) : null,
           ),
         ),
         if (_error != null) ...[
@@ -230,7 +242,9 @@ class _ServerSetupFormState extends State<_ServerSetupForm> {
           translate(
               'Use an HTTP or HTTPS address. Other settings are loaded automatically.'),
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall,
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: widget.compact ? 11 : null,
+          ),
         ),
         if (widget.onCancel != null) ...[
           const SizedBox(height: 4),
@@ -264,6 +278,7 @@ Future<void> showManagedChangeServerDialog(BuildContext context) async {
               child: _ServerSetupForm(
                 initialAddress: ManagedSession.instance.serverUrl,
                 title: translate('Change server'),
+                compact: true,
                 onCancel: () => Navigator.of(dialogContext).pop(),
                 onConnected: () => Navigator.of(dialogContext).pop(),
               ),
