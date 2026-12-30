@@ -71,6 +71,10 @@ class _ManagedAuthDialogState extends State<_ManagedAuthDialog> {
           bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
           labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 13),
         ),
+        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
         visualDensity: VisualDensity.compact,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),

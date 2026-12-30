@@ -1814,6 +1814,7 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
 chcp 65001
 md \"{path}\"
 {copy_exe}
+{rename_exe}
 reg add {subkey} /f
 reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
 reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{app_name}\"
@@ -1845,6 +1846,7 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        rename_exe = rename_exe_cmd(&src_exe, &path)?,
         import_config = get_import_config(&exe),
     );
     run_cmds(
@@ -5036,6 +5038,18 @@ mod tests {
         std::fs::remove_file(path).expect("VBS file should be removed");
 
         assert_eq!(bytes, EXPECTED);
+    }
+
+    #[test]
+    fn install_renames_portable_exe_to_app_name() {
+        let app_name = crate::get_app_name();
+        let target_dir = format!("C:\\Program Files\\{app_name}");
+        let source = format!("{target_dir}\\rustdesk.exe");
+        let command =
+            rename_exe_cmd(&source, &target_dir).expect("rename command should be generated");
+        assert!(command.contains(&format!(
+            "move /Y \"{target_dir}\\rustdesk.exe\" \"{target_dir}\\{app_name}.exe\""
+        )));
     }
 
     #[cfg(not(target_pointer_width = "64"))]
