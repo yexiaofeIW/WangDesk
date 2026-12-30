@@ -30,10 +30,13 @@ class _ManagedDevicesTabState extends State<ManagedDevicesTab> {
   }
 
   List<ManagedDevice> _filteredDevices(List<ManagedDevice> devices) {
+    final localId = ManagedSession.instance.localDeviceId;
+    final visible =
+        devices.where((device) => device.rustdeskId.trim() != localId).toList();
     final query = widget.searchText.trim().toLowerCase();
-    if (query.isEmpty) return devices;
+    if (query.isEmpty) return visible;
     final compactQuery = query.replaceAll(RegExp(r'\s+'), '');
-    return devices.where((device) {
+    return visible.where((device) {
       final id = device.rustdeskId.replaceAll(RegExp(r'\s+'), '').toLowerCase();
       return device.name.toLowerCase().contains(query) ||
           device.alias.toLowerCase().contains(query) ||
