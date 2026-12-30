@@ -205,10 +205,6 @@ class _PeerCardState extends State<_PeerCard>
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall,
                         )),
-                        if (widget.isLocal) ...[
-                          const SizedBox(width: 6),
-                          const _LocalDeviceBadge(),
-                        ],
                       ]).marginOnly(top: isPortrait ? 0 : 2),
                       Row(
                         children: [
@@ -252,6 +248,11 @@ class _PeerCardState extends State<_PeerCard>
                     ],
                   ).marginOnly(top: 2),
                 ),
+                if (widget.isLocal)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 2),
+                    child: _LocalDeviceBadge(),
+                  ),
                 isPortrait
                     ? checkBoxOrActionMorePortrait(peer)
                     : checkBoxOrActionMoreLandscape(peer, isTile: true),
