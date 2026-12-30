@@ -657,8 +657,8 @@ class _DesktopTabState extends State<DesktopTab>
                           offstage: !showLogo,
                           child: widget.hideTabList
                               ? ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: loadIcon(24),
+                                  borderRadius: BorderRadius.circular(5),
+                                  child: loadIcon(20),
                                 )
                               : loadIcon(18),
                         ),
@@ -669,7 +669,7 @@ class _DesktopTabState extends State<DesktopTab>
                               style: TextStyle(fontSize: 13),
                             ).marginOnly(left: 2))
                       ]).marginOnly(
-                        left: widget.hideTabList ? 6 : 5,
+                        left: widget.hideTabList ? 8 : 5,
                         right: widget.hideTabList ? 4 : 10,
                       ),
                     ),
