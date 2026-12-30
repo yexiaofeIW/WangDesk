@@ -613,6 +613,9 @@ class _DesktopTabState extends State<DesktopTab>
       children: [
         Expanded(
             child: GestureDetector(
+                // With the tab list hidden, the blank title bar has no
+                // hit-testable child to forward drags to this detector.
+                behavior: HitTestBehavior.opaque,
                 // custom double tap handler
                 onTap: !isIncomingHomePage && showMaximize
                     ? () {
