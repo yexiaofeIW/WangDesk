@@ -2543,8 +2543,8 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
         if not version:
             return self.json(400, {"error": "请填写版本号"})
         notes_header = unquote(self.headers.get("X-Package-Release-Notes") or "").strip()
-        if len(notes_header) > 4000:
-            return self.json(400, {"error": "更新说明不能超过 4000 字"})
+        if len(notes_header) > 4000 or len(quote(notes_header)) > 6000:
+            return self.json(400, {"error": "更新说明过长（不能超过 4000 字，编码后不能超过 6000 字符），请精简后再上传"})
 
         self.server.download_dir.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(body).hexdigest()
@@ -2577,6 +2577,7 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
             platform_label = {"windows": "Windows", "macos": "macOS", "android": "Android"}[platform]
             notes = "本次发布 WangDesk %s 客户端 v%s。" % (platform_label, version)
         if existing:
+            row_id = existing["id"]
             self.db.exec(
                 "UPDATE client_package_versions SET filename=?, stored_name=?, "
                 "build_date=?, size=?, sha256=?, uploaded_at=?, uploaded_by=?, "
@@ -2585,25 +2586,40 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
                  u["username"], notes, existing["id"]),
             )
         else:
-            self.db.exec(
+            inserted = self.db.exec(
                 "INSERT INTO client_package_versions"
                 "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by,release_notes) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (platform, filename, stored_name, version, build_date, n, digest,
                  uploaded_at, u["username"], notes),
             )
+            row_id = inserted.lastrowid
         self.db.audit(
             u["username"], "client_package_upload", filename,
             "%s · %s · %d bytes" % (platform, version or "-", n), self.client_address[0],
         )
-        row = self._client_package_row(platform)
-        status, payload = self._send_client_package_notification(
-            platform, row, u["username"]
-        )
+        row = self.db.one("SELECT * FROM client_package_versions WHERE id=?", (row_id,))
+        latest = self._client_package_row(platform)
+        if latest and latest["id"] == row_id:
+            try:
+                status, payload = self._send_client_package_notification(
+                    platform, row, u["username"]
+                )
+            except Exception:
+                traceback.print_exc()
+                status, payload = 500, {
+                    "ok": False,
+                    "error": "自动发送钉钉群通知失败，请稍后手动发送",
+                }
+        else:
+            status, payload = 409, {
+                "ok": False,
+                "error": "该版本已被更新的上传取代，未发送钉钉通知",
+            }
         if status == 200:
-            row = self._client_package_row(platform)
+            row = self.db.one("SELECT * FROM client_package_versions WHERE id=?", (row_id,))
         self.json(200, {"package": self._client_package_view(
-            row, latest=True),
+            row, latest=latest is not None and latest["id"] == row_id),
             "notification": {
                 "sent": status == 200,
                 "notifiedAt": payload.get("notifiedAt", 0) if status == 200 else 0,

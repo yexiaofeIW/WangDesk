@@ -731,7 +731,9 @@ function openClientUploadDialog(platform) {
       const version = $('#cu-version', wrap).value.trim();
       if (!version) throw new Error('请填写版本号');
       const notes = $('#cu-notes', wrap).value.trim();
-      if (notes.length > 4000) throw new Error('更新说明不能超过 4000 字');
+      if (notes.length > 4000 || encodeURIComponent(notes).length > 6000) {
+        throw new Error('更新说明过长（不能超过 4000 字，编码后不能超过 6000 字符），请精简后再上传');
+      }
       const file = $('#cu-file', wrap).files[0];
       if (!file) throw new Error(`请选择 ${platform.label}${platform.ext} 文件`);
       if (!file.name.toLowerCase().endsWith(platform.ext)) throw new Error(`请选择 ${platform.ext} 文件`);

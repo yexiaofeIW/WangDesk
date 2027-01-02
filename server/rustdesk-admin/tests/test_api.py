@@ -711,6 +711,8 @@ def main():
         check("upload automatically sends robot notification",
               st == 200
               and (auto_body.get("notification") or {}).get("sent") is True
+              and (auto_body.get("notification") or {}).get("notifiedAt", 0) > 0
+              and (auto_body.get("package") or {}).get("notifiedAt", 0) > 0
               and len(robot_calls) == 2)
         check("upload release notes are stored",
               (auto_body.get("package") or {}).get("releaseNotes") == auto_notes)
@@ -721,6 +723,28 @@ def main():
         st, body = c.req("GET", "/api/client/latest-version", token="")
         check("uploaded release notes are public immediately",
               st == 200 and body["releaseNotes"] == auto_notes)
+        st, _body, _hdr = c.raw_req(
+            "POST", "/api/admin/client-packages/windows",
+            data=new_package_bytes,
+            headers={**new_headers, "X-Package-Release-Notes": quote("长" * 2000)})
+        check("over-encoded upload notes are rejected", st == 400)
+
+        # 钉钉发送异常不应让已成功的上传返回失败
+        old_send = mod.dingtalk_send_group_markdown
+        mod.dingtalk_send_group_markdown = lambda *a, **k: (_ for _ in ()).throw(
+            RuntimeError("simulated notification failure"))
+        try:
+            st, payload, _hdr = c.raw_req(
+                "POST", "/api/admin/client-packages/windows",
+                data=new_package_bytes, headers=new_headers)
+            fail_body = json.loads(payload) if payload else {}
+            check("failed auto notification still reports upload success",
+                  st == 200
+                  and (fail_body.get("notification") or {}).get("sent") is False
+                  and (fail_body.get("notification") or {}).get("error")
+                  and (fail_body.get("package") or {}).get("version") == "1.5.6")
+        finally:
+            mod.dingtalk_send_group_markdown = old_send
     finally:
         mod.dingtalk_http_json = old_dingtalk_http
         for k, v in dt_env.items():
