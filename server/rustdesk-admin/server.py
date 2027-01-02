@@ -2434,30 +2434,18 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
         )
         self.json(200, {"ok": True, "releaseNotes": notes})
 
-    def admin_client_package_notify(self, platform: str, version_id: int):
-        u = self.require_admin()
-        if not u:
-            return
-        row = self.db.one(
-            "SELECT * FROM client_package_versions WHERE id=? AND platform=?",
-            (version_id, platform),
-        )
-        if not row:
-            return self.json(404, {"error": "客户端版本不存在"})
-        latest = self._client_package_row(platform)
-        if not latest or latest["id"] != row["id"]:
-            return self.json(409, {"error": "只能发送当前最新版本的更新通知"})
+    def _send_client_package_notification(self, platform: str, row, actor: str):
         notes = (row["release_notes"] or "").strip()
         if not notes:
-            return self.json(400, {"error": "请先填写并保存更新说明"})
+            return 400, {"ok": False, "error": "请先填写并保存更新说明"}
         config = dingtalk_robot_config()
         if not config:
-            return self.json(503, {"error": "钉钉群机器人尚未配置"})
+            return 503, {"ok": False, "error": "钉钉群机器人尚未配置"}
         api_server = str(
             self.client_bootstrap_config().get("apiServer") or ""
         ).rstrip("/")
         if not api_server:
-            return self.json(500, {"error": "客户端下载地址未配置"})
+            return 500, {"ok": False, "error": "客户端下载地址未配置"}
         download_url = (
             api_server + "/download/client"
             if platform == "windows"
@@ -2471,17 +2459,35 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
             dingtalk_send_group_markdown(config, title, text)
         except DingTalkError as exc:
             traceback.print_exc()
-            return self.json(502, {"error": "钉钉群通知发送失败：%s" % exc})
+            return 502, {"ok": False, "error": "钉钉群通知发送失败：%s" % exc}
         notified_at = now_ts()
         self.db.exec(
             "UPDATE client_package_versions SET notified_at=? WHERE id=?",
             (notified_at, row["id"]),
         )
         self.db.audit(
-            u["username"], "client_package_notify", row["filename"],
+            actor, "client_package_notify", row["filename"],
             "%s · %s" % (platform, row["version"]), self.client_address[0],
         )
-        self.json(200, {"ok": True, "notifiedAt": notified_at})
+        return 200, {"ok": True, "notifiedAt": notified_at}
+
+    def admin_client_package_notify(self, platform: str, version_id: int):
+        u = self.require_admin()
+        if not u:
+            return
+        row = self.db.one(
+            "SELECT * FROM client_package_versions WHERE id=? AND platform=?",
+            (version_id, platform),
+        )
+        if not row:
+            return self.json(404, {"error": "客户端版本不存在"})
+        latest = self._client_package_row(platform)
+        if not latest or latest["id"] != row["id"]:
+            return self.json(409, {"error": "只能发送当前最新版本的更新通知"})
+        status, payload = self._send_client_package_notification(
+            platform, row, u["username"]
+        )
+        self.json(status, payload)
 
     def admin_client_package_upload(self, platform: str = "windows"):
         u = self.require_admin()
@@ -2536,6 +2542,9 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
         build_date = unquote(self.headers.get("X-Package-Build-Date") or "").strip()[:32]
         if not version:
             return self.json(400, {"error": "请填写版本号"})
+        notes_header = unquote(self.headers.get("X-Package-Release-Notes") or "").strip()
+        if len(notes_header) > 4000:
+            return self.json(400, {"error": "更新说明不能超过 4000 字"})
 
         self.server.download_dir.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(body).hexdigest()
@@ -2558,30 +2567,48 @@ h1{{font-size:19px;margin:0 0 10px}}p{{font-size:14px;line-height:1.6;color:#5b6
 
         uploaded_at = now_ts()
         existing = self.db.one(
-            "SELECT id FROM client_package_versions WHERE platform=? AND version=?",
+            "SELECT id, release_notes FROM client_package_versions WHERE platform=? AND version=?",
             (platform, version),
         )
+        notes = notes_header
+        if not notes and existing:
+            notes = (existing["release_notes"] or "").strip()
+        if not notes:
+            platform_label = {"windows": "Windows", "macos": "macOS", "android": "Android"}[platform]
+            notes = "本次发布 WangDesk %s 客户端 v%s。" % (platform_label, version)
         if existing:
             self.db.exec(
                 "UPDATE client_package_versions SET filename=?, stored_name=?, "
-                "build_date=?, size=?, sha256=?, uploaded_at=?, uploaded_by=? WHERE id=?",
+                "build_date=?, size=?, sha256=?, uploaded_at=?, uploaded_by=?, "
+                "release_notes=?, notified_at=0 WHERE id=?",
                 (filename, stored_name, build_date, n, digest, uploaded_at,
-                 u["username"], existing["id"]),
+                 u["username"], notes, existing["id"]),
             )
         else:
             self.db.exec(
                 "INSERT INTO client_package_versions"
-                "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
+                "(platform,filename,stored_name,version,build_date,size,sha256,uploaded_at,uploaded_by,release_notes) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (platform, filename, stored_name, version, build_date, n, digest,
-                 uploaded_at, u["username"]),
+                 uploaded_at, u["username"], notes),
             )
         self.db.audit(
             u["username"], "client_package_upload", filename,
             "%s · %s · %d bytes" % (platform, version or "-", n), self.client_address[0],
         )
+        row = self._client_package_row(platform)
+        status, payload = self._send_client_package_notification(
+            platform, row, u["username"]
+        )
+        if status == 200:
+            row = self._client_package_row(platform)
         self.json(200, {"package": self._client_package_view(
-            self._client_package_row(platform), latest=True)})
+            row, latest=True),
+            "notification": {
+                "sent": status == 200,
+                "notifiedAt": payload.get("notifiedAt", 0) if status == 200 else 0,
+                "error": None if status == 200 else payload.get("error", ""),
+            }})
 
     def download_client_package(self, platform: str = "windows"):
         row = self._client_package_row(platform)

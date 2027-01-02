@@ -724,11 +724,14 @@ function openClientUploadDialog(platform) {
   openModal(`上传 ${platform.label}新版本`, `
     <label class="fld"><span>版本号（必填）</span><input type="text" id="cu-version" placeholder="例如 1.5.6"></label>
     <label class="fld"><span>构建日期（选填）</span><input type="text" id="cu-build-date" placeholder="例如 2026-12-28"></label>
+    <label class="fld"><span>更新说明（选填，留空自动生成）</span><textarea id="cu-notes" style="min-height:90px;font-family:inherit" placeholder="例如：修复若干问题，优化使用体验"></textarea></label>
     <label class="fld"><span>${esc(platform.label)} ${esc(platform.ext)} 文件（最大 256 MB）</span><input type="file" id="cu-file" accept="${esc(platform.accept)}"></label>
-    <div class="small muted">上传后会成为当前最新版本，旧版本保留在历史版本中；相同版本号会替换该版本记录。</div>`,
+    <div class="small muted">上传后会立即成为当前最新版本并自动发送钉钉群通知；旧版本保留在历史版本中，相同版本号会替换该版本记录。通知失败时可在下方手动重新发送。</div>`,
     async (wrap) => {
       const version = $('#cu-version', wrap).value.trim();
       if (!version) throw new Error('请填写版本号');
+      const notes = $('#cu-notes', wrap).value.trim();
+      if (notes.length > 4000) throw new Error('更新说明不能超过 4000 字');
       const file = $('#cu-file', wrap).files[0];
       if (!file) throw new Error(`请选择 ${platform.label}${platform.ext} 文件`);
       if (!file.name.toLowerCase().endsWith(platform.ext)) throw new Error(`请选择 ${platform.ext} 文件`);
@@ -745,6 +748,7 @@ function openClientUploadDialog(platform) {
             'X-Package-Filename': encodeURIComponent(file.name),
             'X-Package-Version': encodeURIComponent(version),
             'X-Package-Build-Date': encodeURIComponent($('#cu-build-date', wrap).value.trim()),
+            'X-Package-Release-Notes': encodeURIComponent(notes),
           },
           body: buf,
         });
@@ -757,7 +761,14 @@ function openClientUploadDialog(platform) {
         }
         if (!r.ok) throw new Error((data && data.error) ? data.error : ('上传失败 HTTP ' + r.status));
         S.clientPlatform = platform.key;
-        toast(`${platform.label} ${version} 已发布`);
+        const notification = data && data.notification;
+        if (notification && notification.sent) {
+          toast(`${platform.label} ${version} 已发布，并已发送钉钉群通知`);
+        } else if (notification) {
+          toast(`${platform.label} ${version} 已发布；钉钉通知未发送：${notification.error || '未知原因'}`, true);
+        } else {
+          toast(`${platform.label} ${version} 已发布`);
+        }
         await switchTab('download');
       } finally {
         saveBtn.textContent = '上传并发布';

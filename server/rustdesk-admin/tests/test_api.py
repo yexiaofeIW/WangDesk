@@ -15,6 +15,7 @@ import tempfile
 import threading
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 import zipfile
 from pathlib import Path
 
@@ -699,6 +700,27 @@ def main():
         st, body = c.req("GET", "/api/admin/client-packages")
         check("robot notification timestamp is stored",
               body["packages"]["windows"]["notifiedAt"] > 0)
+
+        # 上传新包时带更新说明，上传成功后应自动发送钉钉群通知
+        auto_notes = "上传即通知测试\n修复若干问题"
+        st, payload, _hdr = c.raw_req(
+            "POST", "/api/admin/client-packages/windows",
+            data=new_package_bytes,
+            headers={**new_headers, "X-Package-Release-Notes": quote(auto_notes)})
+        auto_body = json.loads(payload) if payload else {}
+        check("upload automatically sends robot notification",
+              st == 200
+              and (auto_body.get("notification") or {}).get("sent") is True
+              and len(robot_calls) == 2)
+        check("upload release notes are stored",
+              (auto_body.get("package") or {}).get("releaseNotes") == auto_notes)
+        auto_robot_param = json.loads(robot_calls[1][0]["msgParam"])
+        check("auto notification includes uploaded release notes",
+              auto_notes in auto_robot_param["text"]
+              and "/download/client" in auto_robot_param["text"])
+        st, body = c.req("GET", "/api/client/latest-version", token="")
+        check("uploaded release notes are public immediately",
+              st == 200 and body["releaseNotes"] == auto_notes)
     finally:
         mod.dingtalk_http_json = old_dingtalk_http
         for k, v in dt_env.items():
