@@ -35,6 +35,10 @@ pub(crate) mod update_hash;
 mod manual_update;
 mod version;
 pub use version::*;
+
+/// Version used for peer capability negotiation. WangDesk has its own product
+/// version, while its RustDesk protocol implementation is based on 1.5.9.
+pub const PROTOCOL_VERSION: &str = "1.5.9";
 #[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]
 mod bridge_generated;
 #[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]

@@ -2096,7 +2096,7 @@ impl Connection<'_> {
         let mut res = LoginResponse::new();
         let mut pi = PeerInfo {
             username: username.clone(),
-            version: VERSION.to_owned(),
+            version: crate::PROTOCOL_VERSION.to_owned(),
             ..Default::default()
         };
 

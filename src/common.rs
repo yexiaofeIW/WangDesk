@@ -3131,6 +3131,19 @@ mod tests {
     };
 
     #[test]
+    fn protocol_version_keeps_translate_keyboard_mode_available() {
+        let product_version = hbb_common::get_version_number(crate::VERSION);
+        let protocol_version = hbb_common::get_version_number(crate::PROTOCOL_VERSION);
+        assert!(product_version < hbb_common::get_version_number("1.2.0"));
+        assert!(protocol_version >= hbb_common::get_version_number("1.2.0"));
+        assert!(is_keyboard_mode_supported(
+            &KeyboardMode::Translate,
+            protocol_version,
+            crate::PLATFORM_WINDOWS,
+        ));
+    }
+
+    #[test]
     fn relay_uuid_rejects_control_bytes_but_not_other_id_formats() {
         for uuid in [
             "e4c181d0-41c7-4ae6-8ef0-36581b6b2b12",
